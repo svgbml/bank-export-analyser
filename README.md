@@ -4,6 +4,10 @@ Opent een export van je bank, verdeelt je betalingen in categorieën en zoekt je
 
 *English: opens an export from your (Dutch) bank, sorts your payments into categories and finds subscriptions, entirely on your own device. Use the English button at the top.*
 
+<!-- screenshots:start -->
+<picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/overview-dark.png"><img src="docs/screenshots/overview.png" alt="Een jaar aan verzonnen betalingen in Bankboekje" width="1200"></picture>
+<!-- screenshots:end -->
+
 ## Gebruiken
 
 1. Download `Bank-Export-Analyser.html` bij [Releases](../../releases/latest).
