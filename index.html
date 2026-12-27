@@ -1,0 +1,112 @@
+<!DOCTYPE html>
+<html lang="nl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<!-- CSP -->
+<title>Bankboekje</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header id="note">
+  <svg id="lines" viewBox="0 0 900 260" preserveAspectRatio="xMaxYMid slice" aria-hidden="true"></svg>
+  <div class="bar">
+    <h1 data-t="app"></h1>
+    <div class="row">
+      <button type="button" id="more" data-t="more" hidden></button>
+      <button type="button" id="clear" data-t="clear"></button>
+      <button type="button" id="help" data-t="help"></button>
+      <button type="button" id="lang"></button>
+      <label class="pick"><span class="sr" data-t="theme"></span><select id="theme"></select></label>
+    </div>
+  </div>
+  <section id="start">
+    <h2 data-t="startTitle"></h2>
+    <p data-t="startText"></p>
+    <div class="row">
+      <label class="file act"><span data-t="choose"></span><input type="file" id="files" multiple accept=".csv,.tab,.tsv,.txt,.xml,.zip"></label>
+      <button type="button" id="example" data-t="example"></button>
+    </div>
+    <p data-t="privacy"></p>
+  </section>
+  <section id="sum" hidden>
+    <label class="pick"><span data-t="period"></span><select id="period"></select></label>
+    <p id="verdict"></p>
+    <p id="verdict2"></p>
+  </section>
+</header>
+<main>
+  <div id="update" role="status" hidden>
+    <p id="updateText"></p>
+    <button type="button" id="updateInstall" class="act" data-t="updateInstall"></button>
+    <button type="button" id="updateLater" data-t="updateLater"></button>
+  </div>
+  <p id="status" role="status"></p>
+  <section id="map" hidden>
+    <h2 id="mapTitle"></h2>
+    <p data-t="mapText"></p>
+    <div class="scroll"><table><thead><tr id="mapRoles"></tr></thead><tbody id="mapRows"></tbody></table></div>
+    <div class="row"><button type="button" id="mapUse" class="act" data-t="mapUse"></button><button type="button" id="mapSkip" data-t="mapSkip"></button></div>
+  </section>
+  <section id="how" class="cols">
+    <div><h2 data-t="howTitle"></h2><ol id="howList"></ol></div>
+    <div><h2 data-t="banksTitle"></h2><p data-t="banksText"></p></div>
+  </section>
+  <div id="work" hidden>
+    <ul id="opened"></ul>
+    <section aria-labelledby="mTitle">
+      <div class="head"><h2 id="mTitle" data-t="monthsTitle"></h2><p class="legend"><span class="k in"></span><span data-t="moneyIn"></span><span class="k out"></span><span data-t="moneyOut"></span></p></div>
+      <div class="chart"><div id="axis" aria-hidden="true"></div><div class="scroll" id="chartScroll"><div id="bars"></div></div></div>
+      <details><summary data-t="asTable"></summary><div class="scroll"><table><thead><tr><th data-t="month"></th><th class="n" data-t="moneyIn"></th><th class="n" data-t="moneyOut"></th><th class="n" data-t="left"></th></tr></thead><tbody id="monthRows"></tbody></table></div></details>
+    </section>
+    <section aria-labelledby="cTitle">
+      <h2 id="cTitle"></h2>
+      <p id="cNote" class="dim"></p>
+      <ul id="cats"></ul>
+    </section>
+    <section aria-labelledby="rTitle">
+      <h2 id="rTitle" data-t="regularTitle"></h2>
+      <p id="rSum"></p>
+      <div class="scroll"><table id="rTable"><thead><tr><th data-t="who"></th><th data-t="often"></th><th class="n" data-t="amount"></th><th class="n" data-t="perYear"></th><th data-t="nextPay"></th><th><span class="sr" data-t="remove"></span></th></tr></thead><tbody id="regular"></tbody></table></div>
+      <button type="button" id="restore" hidden></button>
+    </section>
+    <section id="list" aria-labelledby="lTitle">
+      <div class="head"><h2 id="lTitle"></h2><button type="button" id="save" data-t="save"></button></div>
+      <div class="row filters">
+        <label class="pick"><span data-t="search"></span><input type="search" id="search" autocomplete="off"></label>
+        <label class="pick"><span data-t="category"></span><select id="catFilter"></select></label>
+      </div>
+      <div id="changed" role="status"></div>
+      <div class="scroll"><table id="payTable"><thead><tr><th data-t="date"></th><th data-t="who"></th><th data-t="category"></th><th class="n" data-t="amount"></th></tr></thead><tbody id="rows"></tbody></table></div>
+      <button type="button" id="moreRows" hidden></button>
+    </section>
+  </div>
+</main>
+<div id="tip" hidden></div>
+<div id="hint" hidden data-t="release"></div>
+<dialog id="about" aria-labelledby="aboutTitle">
+  <h2 id="aboutTitle" data-t="help"></h2>
+  <h3 data-t="limitsTitle"></h3><ul id="limits"></ul>
+  <h3 data-t="networkTitle"></h3><p id="network"></p>
+  <h3 data-t="rulesTitle"></h3>
+  <label class="check"><input type="checkbox" id="keep"><span data-t="keep"></span></label>
+  <p id="rulesInfo"></p>
+  <div id="updates">
+    <h3 data-t="updateTitle"></h3>
+    <label class="check"><input type="checkbox" id="updateAuto"><span data-t="updateAuto"></span></label>
+    <div class="row"><button type="button" id="updateCheck" data-t="updateCheck"></button><a id="updatePage" target="_blank" rel="noreferrer" data-t="updatePage"></a></div>
+    <p id="updateState" role="status"></p>
+  </div>
+  <form method="dialog"><button class="act" data-t="close"></button></form>
+</dialog>
+<script src="tool.js"></script>
+<script src="kit-text.js"></script>
+<script src="kit.js"></script>
+<script src="read.js"></script>
+<script src="calc.js"></script>
+<script src="example.js"></script>
+<script src="text.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

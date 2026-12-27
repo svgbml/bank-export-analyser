@@ -1,0 +1,7 @@
+dist/
+shots/
+node_modules/
+*.csv
+*.tab
+*.xml
+*.zip
