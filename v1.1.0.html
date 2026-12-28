@@ -1,0 +1,1291 @@
+<!DOCTYPE html>
+<html lang="nl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; connect-src https://raw.githubusercontent.com/svgbml/bank-export-analyser/program/; form-action 'none'; base-uri 'none'">
+<title>Bankboekje</title>
+<link rel="icon" href="data:,">
+<style>
+/* The look of a banknote: a sunflower yellow note with fine engraved lines, on a plain page.
+   Blue = money in, orange = money out, everywhere. Light, dark or same as the device. */
+:root { color-scheme:light dark;
+  --note:light-dark(#fbc926,#e3b01e); --note-ink:#14233b; --engrave:light-dark(#b8530f,#8f3f08);
+  --page:light-dark(#fff,#131a26); --ink:light-dark(#14233b,#e8ecf3); --dim:light-dark(#53607a,#a7b1c4); --rule:light-dark(#d5dae4,#364155); --wash:light-dark(#f1f4f9,#1d2635);
+  --in:light-dark(#1f6fb5,#4a9ae0); --out:light-dark(#d27c00,#c98a1b); --good:light-dark(#17683a,#7bcf9b); --warn:light-dark(#9a3412,#f7a873); --focus:light-dark(#1f6fb5,#8cc4f5);
+  --display:Optima,Candara,"Gill Sans","Gill Sans MT","Trebuchet MS",sans-serif }
+:root[data-theme=light] { color-scheme:light }
+:root[data-theme=dark] { color-scheme:dark }
+* { box-sizing:border-box }
+body { margin:0; color:var(--ink); background:var(--page); font:16px/1.5 "Segoe UI",system-ui,sans-serif }
+[hidden] { display:none !important }
+h1, h2, h3 { font-family:var(--display); margin:0; line-height:1.15; overflow-wrap:anywhere }
+h1 { font-size:1.35rem } h2 { font-size:1.6rem } h3 { font-size:1.15rem; margin:1.2rem 0 .3rem }
+p { margin:0; max-width:72ch }
+a { color:var(--in) }
+small { display:block; font-size:.84rem; color:var(--dim); font-weight:400 }
+.narrow { display:none }
+.sr { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); white-space:nowrap }
+button, .file, select, input[type=search] { font:inherit; min-height:44px; padding:.35rem .9rem; border:1px solid var(--rule); border-radius:3px; background:var(--page); color:var(--ink) }
+button, .file, select, summary { cursor:pointer }
+button:hover, select:hover { background:var(--wash); border-color:var(--dim) }
+button:disabled { opacity:.55; cursor:not-allowed }
+.act { background:var(--ink); border-color:var(--ink); color:var(--page) }
+.act:hover { background:var(--dim); border-color:var(--dim) }
+:focus-visible, .file:focus-within { outline:3px solid var(--focus); outline-offset:2px }
+.row { display:flex; flex-wrap:wrap; gap:.5rem; align-items:center }
+.check { display:flex; gap:.6rem; align-items:center; min-height:44px; cursor:pointer }
+.check input { width:1.25rem; height:1.25rem; flex:none; accent-color:var(--in) }
+.pick { display:grid; gap:.2rem }
+.dim { color:var(--dim) } .warn { color:var(--warn) } .good { color:var(--good) }
+.file { display:inline-flex; align-items:center }
+.file input { position:absolute; opacity:0; width:1px; height:1px }
+
+#note { position:relative; overflow:hidden; background:var(--note); color:var(--note-ink); padding:1rem clamp(1rem,4vw,3.5rem) 2rem }
+#note > :not(svg) { position:relative }
+#lines { position:absolute; inset:0 0 0 auto; width:min(100%,62rem); height:100%; fill:none; stroke:var(--engrave); stroke-width:.7; opacity:.62; -webkit-mask-image:linear-gradient(90deg,transparent 8%,#000 60%); mask-image:linear-gradient(90deg,transparent 8%,#000 60%) }
+#note :focus-visible, #note .file:focus-within { outline-color:var(--note-ink) }
+.bar { display:flex; flex-wrap:wrap; gap:.6rem 1.5rem; justify-content:space-between; align-items:center }
+#note button, #note select, #note .file { background:var(--note); color:var(--note-ink); border-color:var(--note-ink) }
+#note button:hover:enabled, #note select:hover, #note .file:hover { background:#ffe07a }
+#note .file.act { background:var(--note-ink); color:#fff }
+#note .file.act:hover { background:#2a3d5e }
+#start { display:grid; gap:1.1rem; padding:clamp(2.5rem,8vw,5.5rem) 0 clamp(1rem,4vw,3rem) }
+#start h2 { font-size:clamp(2.3rem,6vw,4.3rem); max-width:14ch; line-height:1.02 }
+#start p { max-width:46ch; font-size:1.1rem }
+#sum { display:grid; gap:.8rem; padding-top:1.6rem; justify-items:start }
+#verdict { font:600 clamp(1.5rem,3.4vw,2.5rem)/1.2 var(--display); max-width:26ch }
+#verdict2 { max-width:52ch }
+
+main { padding:1.25rem clamp(1rem,4vw,3.5rem) 4rem; max-width:84rem; display:grid; gap:1.5rem }
+main > *, #work > * { min-width:0 }
+#status { font-weight:600; color:var(--warn) } #status:empty { display:none }
+#update { display:flex; flex-wrap:wrap; gap:.5rem 1rem; align-items:center; padding:.7rem 1rem; background:var(--wash); border-left:6px solid var(--note) }
+#update p { flex:1 1 18rem }
+.cols { display:grid; gap:2rem 4rem; grid-template-columns:repeat(auto-fit,minmax(min(100%,22rem),1fr)); padding-top:1rem }
+.cols h2 { font-size:1.35rem; margin-bottom:.6rem }
+ol { margin:0; padding-left:1.3rem } li + li { margin-top:.4rem }
+#map { display:grid; gap:1rem } #map td { white-space:nowrap; max-width:18rem; overflow:hidden; text-overflow:ellipsis }
+#work { display:grid; gap:3rem }
+#opened { margin:0; padding:0; list-style:none; font-size:.92rem; overflow-wrap:anywhere }
+section > h2 { margin-bottom:.4rem }
+.head { display:flex; flex-wrap:wrap; gap:.5rem 1.5rem; align-items:center; justify-content:space-between; margin-bottom:.8rem }
+.legend { display:flex; gap:.45rem; align-items:center }
+.k { width:.85rem; height:.85rem; border-radius:2px } .k.out { margin-left:.8rem } .in { background:var(--in) } .out { background:var(--out) }
+
+.scroll { overflow-x:auto }
+.chart { display:grid; grid-template-columns:auto minmax(0,1fr); gap:.6rem; --plot:220px }
+#axis { height:var(--plot); margin-top:8px; display:flex; flex-direction:column; justify-content:space-between; text-align:right; font-size:.84rem; color:var(--dim); font-variant-numeric:tabular-nums }
+#axis span { line-height:0 }
+#bars { display:flex; min-width:max-content; padding-top:8px; background:linear-gradient(var(--rule),var(--rule)) 0 8px/100% 1px no-repeat, linear-gradient(var(--rule),var(--rule)) 0 calc(8px + var(--plot)/2)/100% 1px no-repeat }
+#bars button { flex:1 0 3.1rem; border:0; padding:0; background:none; border-radius:0 }
+#bars button:hover, #bars button[aria-pressed=true] { background:color-mix(in srgb,var(--note) 28%,transparent) }
+#bars button:focus-visible { outline-offset:-3px }
+.pair { display:flex; align-items:flex-end; justify-content:center; gap:2px; height:var(--plot); border-bottom:1px solid var(--dim) }
+.pair i { width:min(34%,22px); border-radius:4px 4px 0 0 }
+.name { display:block; padding:.35rem 0 .2rem; font-size:.9rem; line-height:1.2 } .name small { min-height:1.2em }
+button[aria-pressed=true] .name, button[aria-pressed=true] .cat { font-weight:700 }
+#tip { position:fixed; z-index:3; white-space:pre-line; pointer-events:none; background:var(--ink); color:var(--page); padding:.5rem .75rem; border-radius:3px; font-size:.9rem; font-variant-numeric:tabular-nums }
+summary { min-height:44px; display:list-item; padding:.6rem 0; width:max-content }
+
+#cats { list-style:none; margin:.8rem 0 0; padding:0 }
+#cats li { margin:0 }
+#cats button { width:100%; display:grid; grid-template-columns:16rem minmax(4rem,1fr) 7rem 3.2rem; gap:1rem; align-items:center; text-align:left; border:0; padding:.2rem .4rem; background:none }
+#cats button:hover, #cats button[aria-pressed=true] { background:color-mix(in srgb,var(--note) 28%,transparent) }
+.track { position:relative; height:16px } .fill { position:absolute; inset:0 auto 0 0; background:var(--out); border-radius:0 4px 4px 0; min-width:2px }
+.mean { position:absolute; top:-4px; bottom:-4px; width:3px; background:var(--ink); box-shadow:0 0 0 1px var(--page) }
+
+table { border-collapse:collapse; width:100% }
+th, td { text-align:left; padding:.5rem 1.2rem .5rem 0; vertical-align:top; font-weight:400 }
+thead th { font-weight:600; white-space:nowrap; vertical-align:bottom }
+tbody tr { border-top:1px solid var(--rule) }
+tbody th { font-weight:600 }
+.n { text-align:right; font-variant-numeric:tabular-nums; white-space:nowrap }
+td.n small { white-space:normal; margin-left:auto; max-width:13rem } td small.warn { color:var(--warn) } td small.good { color:var(--good) }
+.plus { color:var(--in); font-weight:600 }
+.off th, .off td { color:var(--dim) }
+#rTable { margin-top:.8rem } #rTable td:last-child { padding-right:0; text-align:right }
+#payTable td:nth-child(2) { overflow-wrap:anywhere; min-width:11rem } .date { white-space:nowrap }
+#payTable select { max-width:19rem; width:100% }
+.filters { margin-bottom:.8rem; align-items:flex-end } #search { width:min(20rem,80vw) }
+#changed { position:sticky; top:0; z-index:1; display:flex; flex-wrap:wrap; gap:.5rem 1rem; align-items:center; background:var(--wash); border-left:6px solid var(--note); padding:.6rem 1rem; margin-bottom:.8rem } #changed:empty { display:none } #changed p { flex:1 1 16rem }
+#moreRows, #restore { margin-top:1rem }
+
+#hint { position:fixed; inset:0; z-index:4; display:grid; place-items:center; background:var(--note); color:#14233b; opacity:.95; font:600 2rem var(--display); pointer-events:none }
+dialog { border:0; border-radius:3px; border-top:10px solid var(--note); padding:1.5rem; width:min(46rem,94vw); color:var(--ink); background:var(--page) }
+dialog::backdrop { background:rgba(12,18,30,.7) }
+dialog ul { margin:0; padding-left:1.2rem } dialog form { margin-top:1.2rem }
+
+@media (max-width:640px) {
+  #lines { opacity:.28 } .narrow { display:block }
+  #bars button { flex-basis:2.7rem }
+  #cats button { grid-template-columns:minmax(0,1fr) auto 2.6rem; gap:.15rem .6rem; padding-block:.5rem } #cats .track { grid-column:1/-1; grid-row:2; height:12px }
+  #payTable thead, #rTable thead { position:absolute; clip-path:inset(50%); width:1px; height:1px; overflow:hidden }
+  #payTable tr, #rTable tr { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:.1rem .8rem; padding:.7rem 0 } #payTable td, #rTable td, #rTable th { padding:0 }
+  #payTable .date { grid-area:1/1; color:var(--dim); font-size:.9rem } #payTable td:nth-child(2) { grid-area:2/1/3/3 } #payTable td:nth-child(3) { grid-area:3/1/4/3 } #payTable td.n { grid-area:1/2 }
+  #rTable td:nth-child(2) { grid-area:2/1 } #rTable td:nth-child(3) { grid-area:1/2 } #rTable td:nth-child(4) { grid-area:2/2 } #rTable td:nth-child(5) { grid-area:3/1 } #rTable td:nth-child(6) { grid-area:3/2 }
+}
+@media print { .bar .row, .filters, #update, button:not(#bars button):not(#cats button) { display:none !important } #note { print-color-adjust:exact } }
+</style>
+</head>
+<body>
+<header id="note">
+  <svg id="lines" viewBox="0 0 900 260" preserveAspectRatio="xMaxYMid slice" aria-hidden="true"></svg>
+  <div class="bar">
+    <h1 data-t="app"></h1>
+    <div class="row">
+      <button type="button" id="more" data-t="more" hidden></button>
+      <button type="button" id="clear" data-t="clear"></button>
+      <button type="button" id="help" data-t="help"></button>
+      <button type="button" id="lang"></button>
+      <label class="pick"><span class="sr" data-t="theme"></span><select id="theme"></select></label>
+    </div>
+  </div>
+  <section id="start">
+    <h2 data-t="startTitle"></h2>
+    <p data-t="startText"></p>
+    <div class="row">
+      <label class="file act"><span data-t="choose"></span><input type="file" id="files" multiple accept=".csv,.tab,.tsv,.txt,.xml,.zip"></label>
+      <button type="button" id="example" data-t="example"></button>
+    </div>
+    <p data-t="privacy"></p>
+  </section>
+  <section id="sum" hidden>
+    <label class="pick"><span data-t="period"></span><select id="period"></select></label>
+    <p id="verdict"></p>
+    <p id="verdict2"></p>
+  </section>
+</header>
+<main>
+  <div id="update" role="status" hidden>
+    <p id="updateText"></p>
+    <button type="button" id="updateInstall" class="act" data-t="updateInstall"></button>
+    <button type="button" id="updateLater" data-t="updateLater"></button>
+  </div>
+  <p id="status" role="status"></p>
+  <section id="map" hidden>
+    <h2 id="mapTitle"></h2>
+    <p data-t="mapText"></p>
+    <div class="scroll"><table><thead><tr id="mapRoles"></tr></thead><tbody id="mapRows"></tbody></table></div>
+    <div class="row"><button type="button" id="mapUse" class="act" data-t="mapUse"></button><button type="button" id="mapSkip" data-t="mapSkip"></button></div>
+  </section>
+  <section id="how" class="cols">
+    <div><h2 data-t="howTitle"></h2><ol id="howList"></ol></div>
+    <div><h2 data-t="banksTitle"></h2><p data-t="banksText"></p></div>
+  </section>
+  <div id="work" hidden>
+    <ul id="opened"></ul>
+    <section aria-labelledby="mTitle">
+      <div class="head"><h2 id="mTitle" data-t="monthsTitle"></h2><p class="legend"><span class="k in"></span><span data-t="moneyIn"></span><span class="k out"></span><span data-t="moneyOut"></span></p></div>
+      <div class="chart"><div id="axis" aria-hidden="true"></div><div class="scroll" id="chartScroll"><div id="bars"></div></div></div>
+      <details><summary data-t="asTable"></summary><div class="scroll"><table><thead><tr><th data-t="month"></th><th class="n" data-t="moneyIn"></th><th class="n" data-t="moneyOut"></th><th class="n" data-t="left"></th></tr></thead><tbody id="monthRows"></tbody></table></div></details>
+    </section>
+    <section aria-labelledby="cTitle">
+      <h2 id="cTitle"></h2>
+      <p id="cNote" class="dim"></p>
+      <ul id="cats"></ul>
+    </section>
+    <section aria-labelledby="rTitle">
+      <h2 id="rTitle" data-t="regularTitle"></h2>
+      <p id="rSum"></p>
+      <div class="scroll"><table id="rTable"><thead><tr><th data-t="who"></th><th data-t="often"></th><th class="n" data-t="amount"></th><th class="n" data-t="perYear"></th><th data-t="nextPay"></th><th><span class="sr" data-t="remove"></span></th></tr></thead><tbody id="regular"></tbody></table></div>
+      <button type="button" id="restore" hidden></button>
+    </section>
+    <section id="list" aria-labelledby="lTitle">
+      <div class="head"><h2 id="lTitle"></h2><button type="button" id="save" data-t="save"></button></div>
+      <div class="row filters">
+        <label class="pick"><span data-t="search"></span><input type="search" id="search" autocomplete="off"></label>
+        <label class="pick"><span data-t="category"></span><select id="catFilter"></select></label>
+      </div>
+      <div id="changed" role="status"></div>
+      <div class="scroll"><table id="payTable"><thead><tr><th data-t="date"></th><th data-t="who"></th><th data-t="category"></th><th class="n" data-t="amount"></th></tr></thead><tbody id="rows"></tbody></table></div>
+      <button type="button" id="moreRows" hidden></button>
+    </section>
+  </div>
+</main>
+<div id="tip" hidden></div>
+<div id="hint" hidden data-t="release"></div>
+<dialog id="about" aria-labelledby="aboutTitle">
+  <h2 id="aboutTitle" data-t="help"></h2>
+  <h3 data-t="limitsTitle"></h3><ul id="limits"></ul>
+  <h3 data-t="networkTitle"></h3><p id="network"></p>
+  <h3 data-t="rulesTitle"></h3>
+  <label class="check"><input type="checkbox" id="keep"><span data-t="keep"></span></label>
+  <p id="rulesInfo"></p>
+  <div id="updates">
+    <h3 data-t="updateTitle"></h3>
+    <label class="check"><input type="checkbox" id="updateAuto"><span data-t="updateAuto"></span></label>
+    <div class="row"><button type="button" id="updateCheck" data-t="updateCheck"></button><a id="updatePage" target="_blank" rel="noreferrer" data-t="updatePage"></a></div>
+    <p id="updateState" role="status"></p>
+  </div>
+  <form method="dialog"><button class="act" data-t="close"></button></form>
+</dialog>
+<script>
+'use strict';
+// Everything that differs per tool and is needed in more than one place.
+const TOOL = {
+  id: 'bank-export-analyser',          // name of the repository; also the prefix for everything stored in the browser
+  version: '1.1.0',      // the release gets the same number, with a v in front
+  file: 'Bank-Export-Analyser.html',      // the finished program in dist/
+  connect: [],  // addresses the tool gets data from; if empty, the browser blocks all internet once a file is open
+};
+if (typeof module !== 'undefined') module.exports = TOOL;
+</script>
+<script>
+'use strict';
+// Texts of the shared parts. The texts of the tool itself are in text.js; a text there with the same name wins.
+globalThis.KIT_TEXT = {
+  nl: {
+    other: 'English', help: 'Uitleg', close: 'Sluiten', clear: 'Leegmaken', release: 'Laat los om te openen', limitsTitle: 'Waar je op moet letten',
+    theme: 'Weergave', theme_system: 'Zoals het apparaat', theme_light: 'Licht', theme_dark: 'Donker',
+    networkTitle: 'Internet', networkSealed: 'Je bestanden blijven op je eigen computer. Zodra je een bestand opent, blokkeert de browser elke verbinding, tot je op Leegmaken klikt.',
+    networkOther: 'Het programma haalt gegevens op bij: {hosts}.', networkUpdates: 'Het gedownloade programma kijkt hoogstens één keer per dag bij GitHub of er een nieuwe versie is.', versionNow: 'Dit is versie {v}.',
+    feedbackTitle: 'Feedback', feedbackOpen: 'Feedback geven op GitHub', feedbackText: 'Opent een bericht op GitHub met alleen de naam en versie van dit programma, je browser en de taal al ingevuld. Je leest het na en verstuurt het zelf. Daarvoor heb je een GitHub-account nodig, en iedereen kan het bericht lezen.',
+    feedbackWhat: '**Wat gaat er mis, of wat mis je?**', feedbackBefore: '**Wat deed je vlak daarvoor?**', feedbackPublic: '_Iedereen kan dit lezen. Zet er geen zaakgegevens, namen of eigen bestanden in._',
+    feedbackLang: 'Nederlands', feedbackFile: 'geopend als bestand', feedbackWeb: 'geopend op een website',
+    progressOpen: 'Naar mijn voortgang', progressText: 'zet deze totalen op één pagina met die van de andere oefentools. Ze blijven in je browser.',
+    updateNew: 'Versie {v} staat klaar; je gebruikt {now}. Klik op Bijwerken en kies dit programmabestand om het te vervangen.',
+    updateInstall: 'Bijwerken', updateLater: 'Later', updateTitle: 'Updates', updateCheck: 'Zoek nu', updateAuto: 'Elke dag automatisch naar updates zoeken', updatePage: 'Alle versies op GitHub',
+    updateBusy: 'Bezig met zoeken.', updateNone: 'Je hebt de nieuwste versie.', updateFail: 'Zoeken lukte niet. Controleer je internetverbinding of probeer het later opnieuw.',
+    updateSealed: 'Er is een bestand open, dus internet is geblokkeerd. Klik eerst op Leegmaken.',
+    updateSaved: 'Versie {v} staat bij je downloads. Open dat bestand; het oude kun je weggooien.', updateWriteFail: 'Vervangen lukte niet. Download versie {v} via Uitleg, Alle versies op GitHub.',
+    updateDone: 'Bijgewerkt naar versie {v}.', updateElsewhere: 'Versie {v} is opgeslagen, maar dit is nog het oude bestand. Open het nieuwe.',
+  },
+  en: {
+    other: 'Nederlands', help: 'Help', close: 'Close', clear: 'Clear', release: 'Release to open', limitsTitle: 'Keep in mind',
+    theme: 'Appearance', theme_system: 'Same as device', theme_light: 'Light', theme_dark: 'Dark',
+    networkTitle: 'Internet', networkSealed: 'Your files stay on your own computer. As soon as you open a file, the browser blocks every connection, until you click Clear.',
+    networkOther: 'The program gets data from: {hosts}.', networkUpdates: 'The downloaded program asks GitHub at most once a day whether there is a new version.', versionNow: 'This is version {v}.',
+    feedbackTitle: 'Feedback', feedbackOpen: 'Give feedback on GitHub', feedbackText: 'Opens a message on GitHub with only the name and version of this program, your browser and the language filled in. You read it and send it yourself. You need a GitHub account for that, and everyone can read the message.',
+    feedbackWhat: '**What goes wrong, or what is missing?**', feedbackBefore: '**What did you do just before that?**', feedbackPublic: '_Everyone can read this. Do not include case data, names or your own files._',
+    feedbackLang: 'English', feedbackFile: 'opened as a file', feedbackWeb: 'opened on a website',
+    progressOpen: 'To my progress', progressText: 'puts these totals on one page with those of the other practice tools. They stay in your browser.',
+    updateNew: 'Version {v} is ready; you are using {now}. Click Update and choose this program file to replace it.',
+    updateInstall: 'Update', updateLater: 'Later', updateTitle: 'Updates', updateCheck: 'Check now', updateAuto: 'Check for updates automatically every day', updatePage: 'All versions on GitHub',
+    updateBusy: 'Checking.', updateNone: 'You have the latest version.', updateFail: 'Checking failed. Check your internet connection or try again later.',
+    updateSealed: 'A file is open, so internet is blocked. Click Clear first.',
+    updateSaved: 'Version {v} is in your downloads. Open that file; you can delete the old one.', updateWriteFail: 'Replacing failed. Download version {v} through Help, All versions on GitHub.',
+    updateDone: 'Updated to version {v}.', updateElsewhere: 'Version {v} is saved, but this is still the old file. Open the new one.',
+  },
+};
+</script>
+<script>
+'use strict';
+// Shared by all tools made from the starter kit: files, tables, language, theme, storage and updates.
+// Keep changes for one tool in app.js, so that this file stays the same everywhere.
+
+// ---------- without a screen (also used by test.js) ----------
+const Kit = {
+  // Reads comma, semicolon or tab separated text, with quotes, into rows of cells.
+  parseCsv(text) {
+    text = text.replace(/^\uFEFF/, '');
+    const first = text.split(/\r?\n/, 1)[0].replace(/"[^"]*"/g, '');
+    const sep = [';', '\t', ','].map((s) => [first.split(s).length, s]).sort((a, b) => b[0] - a[0])[0][1];
+    const rows = [];
+    let row = [], cell = '', quoted = false;
+    const endRow = () => { row.push(cell); if (row.length > 1 || row[0].trim()) rows.push(row); row = []; cell = ''; };
+    for (let i = 0; i < text.length; i++) {
+      const c = text[i];
+      if (quoted) {
+        if (c !== '"') cell += c;
+        else if (text[i + 1] === '"') { cell += '"'; i++; } else quoted = false;
+      } else if (c === '"' && cell === '') quoted = true;
+      else if (c === sep) { row.push(cell); cell = ''; }
+      else if (c === '\n' || c === '\r') { if (c === '\r' && text[i + 1] === '\n') i++; endRow(); }
+      else cell += c;
+    }
+    if (cell || row.length) endRow();
+    return rows;
+  },
+  // Dutch Excel expects a semicolon and a decimal comma. Text that Excel would run as a formula gets an apostrophe.
+  toCsv(rows, lang) {
+    const nl = lang === 'nl', sep = nl ? ';' : ',';
+    const cell = (v) => {
+      if (typeof v === 'number') return nl ? String(v).replace('.', ',') : String(v);
+      let s = String(v ?? '');
+      if (/^[=+\-@\t\r]/.test(s) && Kit.number(s) === null) s = `'${s}`;
+      return /[";,\t\r\n]/.test(s) ? `"${s.replaceAll('"', '""')}"` : s;
+    };
+    return '\uFEFF' + rows.map((r) => r.map(cell).join(sep)).join('\r\n') + '\r\n';
+  },
+  // '1.234,5', '1,234.5', '12,4' and '1e-3' become numbers; anything else becomes null.
+  // One separator is read as the decimal sign, so '1.234' is 1.234.
+  number(s) {
+    s = String(s).trim().replace(/[\s\u00a0\u202f]/g, '');
+    if (/^[+-]?\d{1,3}(\.\d{3})+,\d+$/.test(s) || /^[+-]?\d{1,3}(\.\d{3}){2,}$/.test(s)) s = s.replaceAll('.', '').replace(',', '.');
+    else if (/^[+-]?\d{1,3}(,\d{3})+\.\d+$/.test(s) || /^[+-]?\d{1,3}(,\d{3}){2,}$/.test(s)) s = s.replaceAll(',', '');
+    else s = s.replace(',', '.');
+    return /^[+-]?(\d+\.?\d*|\.\d+)(e[+-]?\d+)?$/i.test(s) ? Number(s) : null;
+  },
+  isNewer(a, b) { // is version a newer than version b?
+    const [x, y] = [a, b].map((v) => v.split('.').map(Number));
+    const i = x.findIndex((n, k) => n !== y[k]);
+    return i >= 0 && x[i] > y[i];
+  },
+};
+globalThis.Kit = Kit;
+
+if (typeof document !== 'undefined') {
+  const $ = (id) => document.getElementById(id);
+  const el = (tag, props = {}, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e; };
+
+  // ---------- storage ----------
+  // All tools on svgbml.github.io share one storage, so every key starts with the name of the tool.
+  const recall = (key, fallback = null) => { try { return JSON.parse(localStorage.getItem(`${TOOL.id}:${key}`)) ?? fallback; } catch { return fallback; } };
+  const remember = (key, value) => { try { localStorage.setItem(`${TOOL.id}:${key}`, JSON.stringify(value)); return true; } catch { return false; } };
+
+  // ---------- language and theme ----------
+  let lang = recall('lang') || (navigator.language.startsWith('nl') ? 'nl' : 'en');
+  const all = (key) => TEXT[lang][key] ?? KIT_TEXT[lang][key];
+  const t = (key, vars = {}) => all(key).replace(/\{(\w+)\}/g, (_, k) => vars[k]);
+  const num = (n, digits = 2) => (n === null ? '' : n.toLocaleString(lang === 'nl' ? 'nl-NL' : 'en-GB', { maximumFractionDigits: digits }));
+  const themes = ['system', 'light', 'dark'];
+  let theme = recall('theme', 'system');
+  function setTheme() {
+    if (theme === 'system') delete document.documentElement.dataset.theme; else document.documentElement.dataset.theme = theme;
+    $('theme').value = theme;
+  }
+  function renderText() {
+    document.documentElement.lang = lang;
+    document.title = t('app');
+    document.querySelectorAll('[data-t]').forEach((e) => { e.textContent = t(e.dataset.t); });
+    $('lang').textContent = t('other');
+    $('lang').lang = lang === 'nl' ? 'en' : 'nl';
+    $('limits').replaceChildren(...all('limits').map((x) => el('li', {}, x)));
+    $('network').textContent = [TOOL.connect.length ? t('networkOther', { hosts: TOOL.connect.map((u) => new URL(u).host).join(', ') }) : t('networkSealed'), t('networkUpdates'), t('versionNow', { v: TOOL.version })].join(' ');
+    $('theme').replaceChildren(...themes.map((x) => el('option', { value: x }, t('theme_' + x))));
+    setTheme();
+    renderFeedback();
+    renderUpdate();
+    render(); // in app.js
+  }
+
+  // ---------- files ----------
+  function download(name, content, type = 'text/csv') {
+    const a = el('a', { href: URL.createObjectURL(new Blob([content], { type })), download: name });
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+  }
+  // UTF-8, or the older Windows encoding that Excel and many instruments still write.
+  async function readText(file) {
+    const bytes = await file.arrayBuffer();
+    try { return new TextDecoder('utf-8', { fatal: true }).decode(bytes); } catch { return new TextDecoder('windows-1252').decode(bytes); }
+  }
+  // Calls open(files) for the file button and for files dropped anywhere in the window.
+  function onFiles(open) {
+    let depth = 0;
+    const hint = (on) => { $('hint').hidden = !on; };
+    const hasFiles = (e) => e.dataTransfer?.types.includes('Files');
+    $('files').onchange = async (e) => { const list = [...e.target.files]; e.target.value = ''; if (list.length) { seal(); await open(list); } };
+    addEventListener('dragenter', (e) => { if (!hasFiles(e)) return; e.preventDefault(); depth++; hint(true); });
+    addEventListener('dragleave', () => { if (--depth <= 0) { depth = 0; hint(false); } });
+    addEventListener('dragover', (e) => { if (hasFiles(e)) e.preventDefault(); });
+    addEventListener('drop', async (e) => { if (!hasFiles(e)) return; e.preventDefault(); depth = 0; hint(false); const list = [...e.dataTransfer.files]; if (list.length) { seal(); await open(list); } });
+  }
+
+  // ---------- feedback ----------
+  // Fills in a new issue on GitHub. The person sees it there and sends it. Nothing from the person's files, answers or
+  // screen may go in here: only the name and version of the tool, the browser and the language.
+  function browserName(ua = navigator.userAgent) {
+    const [, name, v] = [['Edge', /Edg\w*\/(\d+)/], ['Opera', /OPR\/(\d+)/], ['Firefox', /(?:Firefox|FxiOS)\/(\d+)/], ['Chrome', /(?:Chrome|CriOS)\/(\d+)/], ['Safari', /Version\/(\d+).*Safari/]]
+      .map(([n, re]) => [re.test(ua), n, ua.match(re)?.[1]]).find(([ok]) => ok) ?? [];
+    const on = [['Android', /Android/], ['iPhone/iPad', /iPhone|iPad/], ['Windows', /Windows/], ['macOS', /Macintosh/], ['Linux', /Linux|CrOS/]].find(([, re]) => re.test(ua))?.[0];
+    return [name ? `${name} ${v}` : '?', on].filter(Boolean).join(', ');
+  }
+  function feedbackUrl() {
+    const facts = [`${TOOL.id} ${TOOL.version}`, browserName(), t('feedbackLang'), t(location.protocol === 'file:' ? 'feedbackFile' : 'feedbackWeb')];
+    const body = `${t('feedbackWhat')}\n\n\n\n${t('feedbackBefore')}\n\n\n\n${t('feedbackPublic')}\n\n---\n${facts.join('\n')}\n`;
+    return `https://github.com/svgbml/${TOOL.id}/issues/new?body=${encodeURIComponent(body)}`;
+  }
+  const feedbackBox = el('div', { id: 'feedback' }); // the kit makes this itself, so index.html needs nothing for it
+  function renderFeedback() {
+    feedbackBox.replaceChildren(el('h3', {}, t('feedbackTitle')), el('p', {}, t('feedbackText')),
+      el('p', {}, el('a', { href: feedbackUrl(), target: '_blank', rel: 'noreferrer' }, t('feedbackOpen'))));
+    if (!feedbackBox.isConnected) $('updates').before(feedbackBox);
+  }
+
+  // ---------- progress of practice tools ----------
+  // Puts a link after an element that opens the page with the results of all practice tools.
+  // parts: [[name nl, name en, right, total], ...] in whole numbers, counted since the results were last cleared.
+  // points: the numbers are points instead of questions. Call it each time the results are drawn; without results it hides.
+  // Leave out a total whose parts are in the list too, or answers count twice. The part after # is not sent to a server.
+  const bothNames = (key) => [TEXT.nl[key], TEXT.en[key]];
+  const progressBox = el('p', { id: 'progressLink' });
+  function showProgress(after, parts, points = false) {
+    const p = parts.filter((x) => x[3] > 0);
+    const code = btoa(String.fromCharCode(...new TextEncoder().encode(JSON.stringify({ v: 1, t: TOOL.id, k: points ? 'p' : 'n', p }))));
+    const href = `https://svgbml.github.io/#voortgang=${code.replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')}`;
+    progressBox.replaceChildren(el('a', { href, target: '_blank', rel: 'noreferrer' }, t('progressOpen')), ` ${t('progressText')}`);
+    progressBox.hidden = !p.length;
+    if (!progressBox.isConnected) after.after(progressBox);
+  }
+
+  // ---------- updates ----------
+  // The release workflow puts the newest program and latest.json on the branch "program".
+  // Only for the downloaded file: a page on the web is always the newest version.
+  const canUpdate = location.protocol === 'file:';
+  const source = `https://raw.githubusercontent.com/svgbml/${TOOL.id}/program/`;
+  const releases = `https://github.com/svgbml/${TOOL.id}/releases/latest`;
+  let updateState = null, newest = null, later = false, sealed = false; // newest: { version, bytes }, downloaded and checked
+  const get = async (name) => {
+    const r = await fetch(source + name, { cache: 'no-store', credentials: 'omit', referrerPolicy: 'no-referrer', signal: AbortSignal.timeout(20000) });
+    if (!r.ok) throw new Error(r.status);
+    return r;
+  };
+  function renderUpdate() {
+    const vars = { v: newest?.version, now: TOOL.version };
+    $('update').hidden = !newest || later;
+    $('updateText').textContent = newest ? t(updateState === 'updateSaved' || updateState === 'updateWriteFail' ? updateState : 'updateNew', vars) : '';
+    $('updates').hidden = !canUpdate;
+    $('updateAuto').checked = recall('auto', true);
+    $('updateCheck').disabled = sealed || updateState === 'updateBusy';
+    $('updatePage').href = releases;
+    $('updateState').textContent = sealed && !newest ? t('updateSealed') : updateState ? t(updateState, vars) : '';
+  }
+  async function checkUpdate() {
+    updateState = 'updateBusy';
+    renderUpdate();
+    try {
+      const { version, sha256 } = await (await get('latest.json')).json();
+      if (!/^\d+\.\d+\.\d+$/.test(version)) throw new Error('version');
+      remember('newest', version);
+      if (Kit.isNewer(version, TOOL.version)) {
+        const bytes = await (await get(`v${version}.html`)).arrayBuffer();
+        const hash = [...new Uint8Array(await crypto.subtle.digest('SHA-256', bytes))].map((b) => b.toString(16).padStart(2, '0')).join('');
+        if (hash !== sha256) throw new Error('incomplete download');
+        newest = { version, bytes };
+        later = false;
+        updateState = 'updateNew';
+      } else updateState = 'updateNone';
+    } catch { updateState = 'updateFail'; } // offline, no release yet, or an incomplete download
+    remember('checked', Date.now());
+    renderUpdate();
+  }
+  // Chrome and Edge can replace the program itself; other browsers save the new file as a download.
+  async function installUpdate() {
+    const { version, bytes } = newest;
+    if (!globalThis.showSaveFilePicker) {
+      download(TOOL.file, bytes, 'text/html');
+      updateState = 'updateSaved';
+      return renderUpdate();
+    }
+    try {
+      const own = decodeURIComponent(location.pathname.split('/').pop()) || TOOL.file;
+      const handle = await showSaveFilePicker({ id: 'program', startIn: 'downloads', suggestedName: own, types: [{ accept: { 'text/html': ['.html'] } }] });
+      const out = await handle.createWritable();
+      await out.write(bytes);
+      await out.close();
+      remember('installed', version);
+      location.reload(); // the same file, now with the new version in it
+    } catch (e) {
+      if (e.name === 'AbortError') return; // the person closed the window
+      updateState = 'updateWriteFail';
+      renderUpdate();
+    }
+  }
+  // After this the browser refuses every connection until the page is loaded again.
+  // onFiles calls it; call it yourself when private data comes in another way, such as typing or pasting.
+  function seal() {
+    if (sealed || TOOL.connect.length) return;
+    sealed = true;
+    document.head.append(el('meta', { httpEquiv: 'Content-Security-Policy', content: "connect-src 'none'" }));
+    renderUpdate();
+  }
+
+  // ---------- start ----------
+  // app.js calls this once, after it has defined render().
+  function start() {
+    $('lang').onclick = () => { lang = lang === 'nl' ? 'en' : 'nl'; remember('lang', lang); renderText(); };
+    $('theme').onchange = () => { theme = $('theme').value; remember('theme', theme); setTheme(); };
+    $('help').onclick = () => $('about').showModal();
+    $('clear').onclick = () => location.reload(); // empties everything and allows the update check again
+    $('updateCheck').onclick = checkUpdate;
+    $('updateInstall').onclick = installUpdate;
+    $('updateLater').onclick = () => { later = true; renderUpdate(); };
+    $('updateAuto').onchange = () => remember('auto', $('updateAuto').checked);
+    renderText();
+    const installed = recall('installed'); // set just before the restart after an update
+    if (installed) {
+      remember('installed', null);
+      $('status').textContent = installed === TOOL.version ? t('updateDone', { v: installed }) : t('updateElsewhere', { v: installed });
+      if (installed !== TOOL.version) return;
+    }
+    const known = recall('newest') || TOOL.version;
+    if (canUpdate && recall('auto', true) && (Date.now() - recall('checked', 0) > 864e5 || Kit.isNewer(known, TOOL.version))) checkUpdate();
+  }
+  Object.assign(globalThis, { $, el, recall, remember, t, num, download, readText, onFiles, seal, start, showProgress, bothNames });
+  Object.defineProperty(globalThis, 'lang', { get: () => lang });
+}
+</script>
+<script>
+'use strict';
+// Reads bank exports into payments. Works without a screen, so that test.js can run it.
+// A payment: { account, date: '2026-01-31', cents: -1250, name, other: IBAN of the other side, text, type, balance: cents or null }
+const DAY = 864e5;
+const Dates = {
+  parse(s) { // 20260131, 2026-01-31 (with or without a time), 31-01-2026, 31/01/2026
+    s = String(s ?? '').trim();
+    let m, y, mo, d;
+    if ((m = /^(\d{4})-?(\d{2})-?(\d{2})(?:$|[ T])/.exec(s))) [, y, mo, d] = m;
+    else if ((m = /^(\d{1,2})[-/.](\d{1,2})[-/.](\d{4})(?:$|[ T,])/.exec(s))) [, d, mo, y] = m;
+    else return null;
+    const t = new Date(Date.UTC(+y, mo - 1, +d));
+    return +y >= 1980 && +y < 2100 && t.getUTCMonth() === mo - 1 && t.getUTCDate() === +d ? t.toISOString().slice(0, 10) : null;
+  },
+  days: (iso) => Date.parse(iso) / DAY,
+  addDays: (iso, n) => new Date(Date.parse(iso) + n * DAY).toISOString().slice(0, 10),
+  addMonths(iso, n) { // 31 January plus a month is 28 or 29 February
+    const [y, m, d] = iso.split('-').map(Number), last = new Date(Date.UTC(y, m + n, 0)).getUTCDate();
+    return new Date(Date.UTC(y, m - 1 + n, Math.min(d, last))).toISOString().slice(0, 10);
+  },
+};
+const cents = (s) => { const n = Kit.number(String(s ?? '').replace(/€|EUR/g, '').replace('\u2212', '-')); return n === null ? null : Math.round(n * 100); };
+const clean = (s) => String(s ?? '').replace(/\s+/g, ' ').trim();
+const iban = (s) => String(s ?? '').replace(/\s/g, '').toUpperCase();
+
+// Column names that banks use. The first name in a list that is in the file wins.
+const COLUMNS = {
+  date: ['datum', 'date', 'transactiedatum', 'transaction date', 'boekdatum', 'boekingsdatum', 'booking date', 'completed date'],
+  amount: ['bedrag (eur)', 'amount (eur)', 'bedrag', 'amount', 'transactiebedrag', 'bedrag bij/af'],
+  sign: ['af bij', 'af/bij', 'bij/af', 'debit/credit', 'creditdebet', 'credit/debet', 'credit/debit'],
+  name: ['naam / omschrijving', 'name / description', 'naam tegenpartij', 'tegenrekeninghouder', 'naam', 'name', 'payee', 'partner name'],
+  other: ['tegenrekening', 'counterparty', 'tegenrekening iban/bban', 'tegenrekeningnummer', 'van / naar', 'partner iban'],
+  account: ['rekening', 'iban/bban', 'account', 'rekeningnummer', 'je rekening', 'product'],
+  text: ['mededelingen', 'notifications', 'omschrijving', 'omschrijving-1', 'description', 'payment reference'],
+  type: ['mutatiesoort', 'transaction type', 'betaalwijze', 'code', 'type'],
+  balance: ['saldo na mutatie', 'resulting balance', 'saldo na trn', 'balance', 'saldo'],
+  currency: ['munt', 'valutacode', 'currency', 'valuta'],
+  fee: ['fee'], state: ['state'],
+};
+const minus = (s) => /^(af|d|debit|debet|dbit|-)$/i.test(s.trim());
+const plus = (s) => /^(bij|c|credit|crdt|\+)$/i.test(s.trim());
+
+const Read = {
+  // ABN AMRO puts everything in one text, in one of three shapes.
+  abnText(raw) {
+    const s = String(raw ?? '');
+    if (/^\s*\/(TRTP|RTYP)\//.test(s)) {
+      const part = {}, bits = s.split(/\/(TRTP|RTYP|IBAN|BIC|NAME|REMI|EREF|MARF|CSID|ORDP|BENM|ID|PREF|SVCL)\//);
+      for (let i = 1; i < bits.length; i += 2) part[bits[i]] ??= clean(bits[i + 1]);
+      return { type: part.TRTP ?? part.RTYP ?? '', name: part.NAME ?? '', other: iban(part.IBAN), text: part.REMI || part.EREF || '' };
+    }
+    if (/^\s*SEPA /i.test(s)) {
+      const get = (k) => clean(new RegExp(`\\b${k}:\\s*(.+?)(?=\\s+(?:IBAN|BIC|Naam|Omschrijving|Kenmerk|Machtiging|Incassant|Voor):|$)`, 'is').exec(s)?.[1]);
+      return { type: clean(/^\s*(SEPA .+?)(?=\s{2,}|\s+(?:IBAN|Incassant):|$)/is.exec(s)?.[1]), name: get('Naam'), other: iban(get('IBAN')), text: get('Omschrijving') || get('Kenmerk') };
+    }
+    const m = /^\s*(BEA|GEA|eCom)[, ]\s*(?:(?:Betaalpas|Apple Pay|Google Pay|Creditcard)\s+)?(?:NR:\S+\s+\d\d\.\d\d\.\d\d\/\d\d[.:]\d\d\s+)?(.+?)(?:,\s*PAS\s?\d+|\s+NR:|$)/is.exec(s);
+    if (m) return { type: m[1].toUpperCase(), name: clean(m[2]), other: '', text: clean(s) };
+    return { type: '', name: clean(s.split(/\s{2,}/)[0]).slice(0, 70), other: '', text: clean(s) };
+  },
+  // Which column holds what: { date: 0, amount: 6, ... }; text can be several columns.
+  mapHeader(row) {
+    const names = row.map((c) => clean(c).toLowerCase()), map = {};
+    for (const [k, options] of Object.entries(COLUMNS)) {
+      const hit = options.find((o) => names.includes(o));
+      if (hit) map[k] = names.indexOf(hit);
+    }
+    if (map.text !== undefined) {
+      map.text = [map.text];
+      if (names[map.text[0]] === 'omschrijving-1') for (const n of ['omschrijving-2', 'omschrijving-3']) if (names.includes(n)) map.text.push(names.indexOf(n));
+    }
+    return map;
+  },
+  bankName(row) {
+    const has = (...n) => n.every((x) => row.some((c) => clean(c).toLowerCase() === x));
+    if (has('af bij', 'mededelingen') || has('debit/credit', 'notifications')) return 'ING';
+    if (has('iban/bban', 'volgnr')) return 'Rabobank';
+    if (has('interest date', 'counterparty')) return 'bunq';
+    if (has('started date', 'completed date', 'state')) return 'Revolut';
+    if (has('creditdebet', 'tegenrekeninghouder')) return 'Knab';
+    return '';
+  },
+  // Rows to payments, with a column map. Also counts what was left out, so that nothing disappears silently.
+  rows(rows, map, opts = {}) {
+    const out = [], skipped = { unread: 0, currency: 0, pending: 0 };
+    const at = (r, k) => (map[k] === undefined || map[k] < 0 ? '' : clean(r[map[k]]));
+    for (const r of rows) {
+      if (map.state !== undefined && at(r, 'state') && !/^(completed|voltooid)$/i.test(at(r, 'state'))) { skipped.pending++; continue; }
+      const date = Dates.parse(at(r, 'date'));
+      let amount = cents(at(r, 'amount'));
+      if (!date || amount === null) { skipped.unread++; continue; }
+      if (at(r, 'currency') && !/^(eur|euro|€)$/i.test(at(r, 'currency'))) { skipped.currency++; continue; }
+      const sign = at(r, 'sign');
+      if (sign) {
+        if (!minus(sign) && !plus(sign)) { skipped.unread++; continue; }
+        amount = minus(sign) ? -Math.abs(amount) : Math.abs(amount);
+      }
+      amount -= Math.abs(cents(at(r, 'fee')) ?? 0);
+      const text = clean((map.text ?? []).map((i) => r[i] ?? '').join(' '));
+      let balance = cents(at(r, 'balance'));
+      if (opts.balanceBefore && balance !== null) balance += amount;
+      out.push({ account: iban(at(r, 'account')), date, cents: amount, name: at(r, 'name') || text, other: iban(at(r, 'other')), text, type: at(r, 'type'), balance });
+    }
+    return { payments: out, skipped };
+  },
+  // Text of a CSV or tab file. Returns { bank, payments, skipped }, or { ask: rows } if a person has to point out the columns.
+  table(text) {
+    const rows = Kit.parseCsv(text);
+    if (!rows.length) return null;
+    const [f] = rows;
+    // ABN AMRO: tabs, no column names: account, currency, date, balance before, balance after, interest date, amount, text
+    if (f.length >= 8 && /^\d{6,10}$|^[A-Z]{2}\d\d/.test(f[0]) && /^[A-Z]{3}$/.test(f[1]) && Dates.parse(f[2]) && cents(f[6]) !== null) {
+      const res = Read.rows(rows, { account: 0, currency: 1, date: 2, balance: 4, amount: 6 });
+      const texts = rows.filter((r) => Dates.parse(r[2]) && cents(r[6]) !== null && /^EUR$/.test(clean(r[1]))).map((r) => Read.abnText(r[7]));
+      res.payments.forEach((p, i) => Object.assign(p, texts[i]));
+      return { bank: 'ABN AMRO', ...res };
+    }
+    // ASN, SNS, RegioBank: no column names. Some files have three address columns after the name, so the currency marks the place.
+    if (Dates.parse(f[0]) && /^[A-Z]{2}\d\d[A-Z0-9 ]+$/.test(clean(f[1]))) {
+      const i = f.findIndex((c, k) => k >= 3 && /^[A-Z]{3}$/.test(clean(c)) && cents(f[k + 1]) !== null && /^[A-Z]{3}$/.test(clean(f[k + 2])) && cents(f[k + 3]) !== null);
+      if (i > 0) return { bank: 'ASN / SNS', ...Read.rows(rows, { date: 0, account: 1, other: 2, name: 3, balance: i + 1, currency: i + 2, amount: i + 3, type: i + 7, text: [i + 10] }, { balanceBefore: true }) };
+    }
+    for (let h = 0; h < Math.min(rows.length, 15); h++) { // some banks put a few lines above the column names
+      const map = Read.mapHeader(rows[h]);
+      if (map.date === undefined || map.amount === undefined) continue;
+      const bank = Read.bankName(rows[h]), res = Read.rows(rows.slice(h + 1), map);
+      // Without a minus sign and without an in/out column, money in and money out cannot be told apart.
+      if (!res.payments.length || (!bank && map.sign === undefined && res.payments.every((p) => p.cents >= 0))) break;
+      return { bank, ...res };
+    }
+    return rows.length > 1 && Math.max(...rows.slice(0, 20).map((r) => r.length)) > 2 ? { ask: rows } : null;
+  },
+  // A very small XML reader: enough for bank statements, and it never loads anything.
+  xml(text) {
+    const root = { n: '', kids: [], t: '' }, stack = [root];
+    const plain = (s) => s.replace(/&(#x[\da-f]+|#\d+|lt|gt|amp|quot|apos);/gi, (_, e) => (e[0] === '#' ? String.fromCodePoint(/^#x/i.test(e) ? parseInt(e.slice(2), 16) : +e.slice(1)) : { lt: '<', gt: '>', amp: '&', quot: '"', apos: "'" }[e.toLowerCase()]));
+    for (const m of text.matchAll(/<!--[\s\S]*?-->|<\?[\s\S]*?\?>|<!\[CDATA\[([\s\S]*?)\]\]>|<(\/?)(?:[\w.-]+:)?([\w.-]+)((?:"[^"]*"|'[^']*'|[^>"'])*?)(\/?)>|([^<]+)/g)) {
+      const top = stack.at(-1);
+      if (m[1] !== undefined) top.t += m[1];
+      else if (m[6] !== undefined) top.t += plain(m[6]);
+      else if (m[3]) {
+        if (m[2]) { if (stack.length > 1) stack.pop(); } else {
+          const node = { n: m[3], kids: [], t: '', attrs: m[4] };
+          top.kids.push(node);
+          if (!m[5]) stack.push(node);
+        }
+      }
+    }
+    return root;
+  },
+  // CAMT.053, the statement format that all Dutch banks share (ISO 20022).
+  camt(text) {
+    const all = (node, ...path) => path.reduce((nodes, n) => nodes.flatMap((x) => x.kids.filter((k) => k.n === n)), [node]);
+    const get = (node, ...path) => clean(all(node, ...path)[0]?.t);
+    const doc = all(Read.xml(text), 'Document')[0];
+    const statements = doc ? [...all(doc, 'BkToCstmrStmt', 'Stmt'), ...all(doc, 'BkToCstmrAcctRpt', 'Rpt')] : [];
+    if (!statements.length) return null;
+    const payments = [], skipped = { unread: 0, currency: 0, pending: 0 };
+    let checked = 0, wrong = 0;
+    for (const st of statements) {
+      const account = iban(get(st, 'Acct', 'Id', 'IBAN') || get(st, 'Acct', 'Id', 'Othr', 'Id'));
+      let sum = 0;
+      for (const e of all(st, 'Ntry')) {
+        const amt = all(e, 'Amt')[0], value = cents(amt?.t), out = get(e, 'CdtDbtInd') === 'DBIT';
+        const date = Dates.parse(get(e, 'BookgDt', 'Dt') || get(e, 'BookgDt', 'DtTm') || get(e, 'ValDt', 'Dt') || get(e, 'ValDt', 'DtTm'));
+        if ((get(e, 'Sts', 'Cd') || get(e, 'Sts')) === 'PDNG') { skipped.pending++; continue; }
+        if (!date || value === null) { skipped.unread++; continue; }
+        if (!/Ccy\s*=\s*["']EUR["']/.test(amt.attrs)) { skipped.currency++; continue; }
+        const c = out ? -value : value;
+        sum += c;
+        const tx = all(e, 'NtryDtls', 'TxDtls'), side = out ? 'Cdtr' : 'Dbtr', first = tx[0] ?? e;
+        const extra = clean(get(e, 'AddtlNtryInf') || get(first, 'AddtlTxInf'));
+        let name = get(first, 'RltdPties', side, 'Nm') || get(first, 'RltdPties', side, 'Pty', 'Nm');
+        let info = clean(all(first, 'RmtInf', 'Ustrd').map((x) => x.t).join(' ')) || extra;
+        let other = iban(get(first, 'RltdPties', `${side}Acct`, 'Id', 'IBAN')), type = get(e, 'BkTxCd', 'Prtry', 'Cd');
+        if (tx.length > 1) { name = ''; other = ''; info = extra || info; } // a batch: one booking for many payments
+        if (!name) { const a = Read.abnText(extra || info); name = a.name; other ||= a.other; info = a.text || info; type = a.type || type; }
+        payments.push({ account, date, cents: c, name: name || info, other, text: info, type, balance: null });
+      }
+      const bal = (...codes) => { const b = all(st, 'Bal').find((x) => codes.includes(get(x, 'Tp', 'CdOrPrtry', 'Cd'))); return b ? cents(get(b, 'Amt')) * (get(b, 'CdtDbtInd') === 'DBIT' ? -1 : 1) : null; };
+      const open = bal('OPBD', 'PRCD'), close = bal('CLBD');
+      if (open !== null && close !== null) { checked++; if (open + sum !== close) wrong++; }
+    }
+    return { bank: 'CAMT.053', payments, skipped, balance: checked ? { ok: wrong === 0, wrong } : null };
+  },
+  // Does every balance follow from the one before it? Then no payment is missing and every amount was read correctly.
+  checkBalance(payments) {
+    let wrong = 0, steps = 0;
+    for (const account of new Set(payments.map((p) => p.account))) {
+      const list = payments.filter((p) => p.account === account && p.balance !== null);
+      if (list.length < 2) continue;
+      const count = (l) => l.slice(1).filter((p, i) => l[i].balance + p.cents !== p.balance).length;
+      wrong += Math.min(count(list), count([...list].reverse())); // some banks start with the newest payment
+      steps += list.length - 1;
+    }
+    return steps ? { ok: wrong === 0, wrong } : null;
+  },
+  file(text) {
+    const res = /^\uFEFF?\s*</.test(text) ? Read.camt(text) : Read.table(text);
+    if (res?.payments) res.balance ??= Read.checkBalance(res.payments);
+    return res?.payments && !res.payments.length ? null : res;
+  },
+  // A zip with statements, as some banks deliver CAMT.053. Returns [{ name, bytes }].
+  async unzip(buffer) {
+    const v = new DataView(buffer), files = [];
+    let end = buffer.byteLength - 22, total = 0;
+    while (end >= 0 && v.getUint32(end, true) !== 0x06054b50) end--;
+    if (end < 0) throw new Error('zip');
+    let p = v.getUint32(end + 16, true);
+    for (let i = v.getUint16(end + 10, true); i > 0; i--) {
+      if (v.getUint32(p, true) !== 0x02014b50) throw new Error('zip');
+      const flags = v.getUint16(p + 8, true), method = v.getUint16(p + 10, true), size = v.getUint32(p + 20, true), full = v.getUint32(p + 24, true), n = v.getUint16(p + 28, true), at = v.getUint32(p + 42, true);
+      const name = new TextDecoder().decode(new Uint8Array(buffer, p + 46, n));
+      p += 46 + n + v.getUint16(p + 30, true) + v.getUint16(p + 32, true);
+      if (!/\.(xml|csv|tab|txt)$/i.test(name) || /^__MACOSX/.test(name)) continue;
+      if (flags & 1 || (method !== 0 && method !== 8) || (total += full) > 3e8) throw new Error('zip');
+      const start = at + 30 + v.getUint16(at + 26, true) + v.getUint16(at + 28, true), data = new Blob([new Uint8Array(buffer, start, size)]);
+      files.push({ name, bytes: await new Response(method ? data.stream().pipeThrough(new DecompressionStream('deflate-raw')) : data).arrayBuffer() });
+    }
+    return files;
+  },
+};
+Object.assign(globalThis, { Read, Dates });
+</script>
+<script>
+'use strict';
+// Categories, regular payments and totals. No screen here, so that test.js can run it.
+
+// kind: 'out' is spending, 'in' is income, 'own' is money that stays yours and counts as neither.
+const CATEGORIES = {
+  groceries: 'out', eating: 'out', shopping: 'out', transport: 'out', home: 'out', telecom: 'out', media: 'out', health: 'out', insurance: 'out',
+  sport: 'out', leisure: 'out', travel: 'out', education: 'out', tax: 'out', people: 'out', cash: 'out', bank: 'out', none: 'out',
+  salary: 'in', benefits: 'in', income: 'in', own: 'own',
+};
+// Names of shops and companies. The part that matches also groups the payments, so 'Jumbo Breda' and 'JUMBO 3312' are one shop.
+const BRANDS = [
+  ['groceries', /\b(albert heijn|ah to go|jumbo|lidl|aldi|plus supermarkt|plus (?=\d)|dirk vd broek|dirk van den broek|dekamarkt|vomar|hoogvliet|nettorama|coop supermarkt|spar|picnic|ekoplaza|odin|boni|poiesz|jan linders|boon'?s markt|hellofresh|crisp|flink|gall ?& ?gall|too good to go)\b/i],
+  ['eating', /\b(thuisbezorgd|takeaway\.com|uber ?\*? ?eats|deliveroo|mcdonald'?s|burger king|kfc|subway|domino'?s|new york pizza|starbucks|febo|kwalitaria|la place|bagels ?& ?beans|vapiano|smullers|kiosk|eurest|sodexo|vermaat|anne ?& ?max)\b/i],
+  ['transport', /\b(ns groep|ns reizigers|ns international|ov-?chipkaart|ov ?pay|translink|arriva|connexxion|breng|ret|htm|gvb|qbuzz|bravo|keolis|flixbus|swapfiets|greenwheels|mywheels|felyx|check technologies|donkey republic|q-?park|parkmobile|yellowbrick|easypark|shell|bp|esso|texaco|tango|tinq|totalenergies|fastned|anwb|uber|bolt)\b/i],
+  ['shopping', /\b(bol\.com|bol|coolblue|mediamarkt|amazon|zalando|h ?& ?m|zara|primark|c ?& ?a|we fashion|wehkamp|hema|action|xenos|ikea|gamma|praxis|karwei|hornbach|blokker|kruidvat|etos|trekpleister|douglas|rituals|decathlon|aliexpress|temu|shein|vinted|marktplaats|bruna|ako|only|jack ?& ?jones|snipes|foot locker|megekko|alternate|azerty)\b/i],
+  ['home', /\b(vattenfall|essent|eneco|greenchoice|budget energie|energiedirect|oxxio|vandebron|frank energie|tibber|engie|brabant water|vitens|evides|dunea|waternet|pwn|ssh|kamernet|vestide|alwel|wonenbreburg)\b/i],
+  ['telecom', /\b(kpn|vodafone|ziggo|odido|t-mobile|tele2|simyo|simpel|lebara|ben nederland|hollandsnieuwe|youfone|budget mobiel|delta fiber|caiway|freedom internet)\b/i],
+  ['media', /\b(netflix|spotify|disney|videoland|hbo ?max|prime video|amazon prime|viaplay|ziggo sport|youtube|apple\.com\/bill|itunes|icloud|google (?:one|play|storage)|audible|storytel|dropbox|microsoft|adobe|openai|chatgpt|anthropic|claude\.ai|notion|canva|patreon|twitch|nintendo|playstation|xbox|steam(?:games|powered)?|npo start|npo plus|dpg media|mediahuis|nrc|de volkskrant)\b/i],
+  ['health', /\b(apotheek|infomedics|famed|netpoint|specsavers|pearle|hans anders|amphia|erasmus mc)\b/i],
+  ['insurance', /\b(zilveren kruis|vgz|cz groep|cz|menzis|dsw|onvz|ohra|just|ditzo|unive|centraal beheer|interpolis|nationale[- ]nederlanden|aegon|asr|fbto|inshared|allianz|dela|monuta|unigarant|lemonade)\b/i],
+  ['sport', /\b(basic[- ]?fit|sportcity|fit for free|trainmore|anytime fitness|big gym|strava|hevy|zwift|sportpas)\b/i],
+  ['leisure', /\b(pathe|kinepolis|vue cinemas?|chasse|efteling|ticketmaster|ticketswap|eventim|paylogic|see tickets|museumkaart|nederlandse loterij|staatsloterij|toto)\b/i],
+  ['travel', /\b(booking\.com|airbnb|hostelworld|ryanair|klm|transavia|easyjet|eurowings|expedia|tui|corendon|sunweb|center parcs|interrail|eurostar)\b/i],
+  ['education', /\b(avans|studystore|noordhoff|coutinho|bol studieboeken|universiteit|hogeschool)\b/i],
+  ['tax', /\b(belastingdienst|gemeente|waterschap|bsgw|belastingsamenwerking|cjib|rdw)\b/i, 'benefits'],
+  ['education', /\b(dienst uitvoering onderwijs|duo hoofdrekening|duo)\b/i, 'benefits'],
+  ['benefits', /\b(uwv|sociale verzekeringsbank|svb)\b/i],
+  ['people', /\b(tikkie|betaalverzoek|wiebetaaltwat|splitwise)\b/i],
+  ['own', /\b(degiro|flatex|meesman|brand new day|bitvavo|trade republic|peaks|bux|scalable capital|oranje spaarrekening)\b/i],
+];
+// Ordinary words, looked for in the name first and then in the text. They choose a category but do not group payments.
+const WORDS = [
+  ['own', /\b(spaarrekening|spaarrek|spaarpot|internetsparen|vrij opneembaar|automatisch sparen|beleggingsrekening|savings account)\b/i],
+  ['cash', /\b(geldautomaat|geldmaat|gea|cash withdrawal|atm)\b/i],
+  ['bank', /\b(oranjepakket|betaalpakket|rabo ?(?:direct|student|totaal)?pakket|kosten (?:betaal|rekening|pas|zakelijk)\w*|debetrente|bankkosten|plan fee|creditcardkosten)\b/i],
+  ['salary', /\b(salaris|loon|salary|wages|payroll|stagevergoeding)\b/i, 'only-in'],
+  ['benefits', /\b(toeslag|zorgtoeslag|huurtoeslag|studiefinanciering|kinderbijslag|uitkering)\b/i, 'only-in'],
+  ['home', /\b(huur|hypotheek|servicekosten|woningstichting|woningcorporatie|woonstichting|vve|energie|studentenhuisvesting|verhuur|rent)\b/i],
+  ['insurance', /\b(verzekering\w*|zorgverzekeraar|zorgpremie|insurance|\w+verzekering)\b/i],
+  ['groceries', /\b(supermarkt|bakker\w*|slager\w*|groente\w*|kaasboer|supermarket|bakery|toko|slijterij)\b/i],
+  ['eating', /\b(restaurant|cafe|cafetaria|snackbar|lunchroom|pizzeria|eetcafe|kantine|catering|bistro|brasserie|grand cafe|sushi|kebab|koffie\w*|coffee|bar|horeca)\b/i],
+  ['health', /\b(tandarts\w*|huisarts\w*|fysio\w*|ziekenhuis|opticien|orthodont\w*|drogist\w*|psycholoog|dentist|pharmacy)\b/i],
+  ['transport', /\b(parkeren|parking|parkeergarage|tankstation|taxi|fietsenmaker|rijwiel\w*|garage)\b/i],
+  ['sport', /\b(sportschool|fitness|zwembad|sportvereniging|voetbalvereniging|klimhal|gym|s\.?v\.|v\.?v\.)(?!\w)/i],
+  ['leisure', /\b(bioscoop|theater|museum|festival|cinema|concert|dierentuin)\b/i],
+  ['travel', /\b(hotel|hostel|camping|airlines?|vakantie)\b/i],
+  ['education', /\b(collegegeld|school|studieboek\w*|cursus|tuition|studievereniging)\b/i],
+  ['media', /\b(abonnement|subscription)\b/i],
+  ['shopping', /\b(kleding|webshop|boekhandel|kapper|kapsalon|barber\w*|tuincentrum|bloemen\w*|cadeau\w*)\b/i],
+];
+// Companies that only pass the money on: the real shop is in the text.
+const PASS_ON = /\b(paypal|mollie|adyen|stripe|buckaroo|multisafepay|multisafe|klarna|riverty|afterpay|in3|worldline|pay\.nl|sisow|icepay|worldpay|checkout\.com|sumup|zettle)\b/i;
+const PREFIX = /^(?:(?:ccv|bck|zettle_?|sumup|paypal|sq|stg|stichting|mollie|pay\.nl|cm\.com)\s*\*\s*|(?:bck|ccv)\s+)/i;
+
+const bare = (s) => s.normalize('NFD').replace(/\p{M}/gu, ''); // Pathé becomes Pathe
+
+const Calc = {
+  CATEGORIES,
+  // { key, label, brand }: key groups the payments of one shop or person.
+  merchant(p) {
+    let name = p.name.replace(PREFIX, '').replace(/\s+(?:via|by|inzake)\s+.*$/i, '').trim() || p.name;
+    let hit = Calc.brand(name);
+    if (!hit && PASS_ON.test(p.name)) hit = Calc.brand(p.text.replace(PASS_ON, ''));
+    if (hit) return { key: hit.key, label: hit.label, brand: hit };
+    const short = name.replace(/\s+\d{3,}.*$/, '').replace(/\s+(?:NLD|NL|BEL|DEU)$/, '').replace(/[\s,]+(?:b\.?v\.?|n\.?v\.?)$/i, '').trim();
+    name = short.length > 1 ? short : name;
+    return { key: name.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim() || '?', label: name || '?', brand: null };
+  },
+  brand(s) {
+    for (const [cat, re, plus] of BRANDS) {
+      const m = re.exec(bare(s));
+      if (!m) continue;
+      const key = m[0].toLowerCase().trim().replace(/\.com$/, '');
+      // Short names are easily part of something else: they only count at the start of the name.
+      if (key.length <= 4 && m.index > 0) continue;
+      return { cat, plus, key, label: key.length <= 4 ? key.toUpperCase() : key.replace(/(^|[\s-])\p{L}/gu, (c) => c.toUpperCase()).replace(/\b(Ah|Ns|Cz|Hbo|Dpg|Uwv|Tui|Hm|Ov|Npo)\b/g, (c) => c.toUpperCase()) };
+    }
+    return null;
+  },
+  // A choice holds for one name in one direction: wages and groceries can both come from a supermarket.
+  ruleKey: (p) => p.key + (p.cents > 0 ? ' +' : ''),
+  category(p, rules, own) {
+    if (rules[Calc.ruleKey(p)]) return rules[Calc.ruleKey(p)];
+    if (p.other && own.has(Calc.accountId(p.other))) return 'own';
+    const texts = [p.name, p.text].map(bare);
+    // Wages from a supermarket are wages, not a refund.
+    if (p.cents > 0) for (const [cat, re, only] of WORDS) if (only && texts.some((s) => re.test(s))) return cat;
+    if (p.brand) return p.cents > 0 && p.brand.plus ? p.brand.plus : p.brand.cat;
+    if (/^(GEA|GM|geldautomaat|geldopname)$/i.test(p.type)) return 'cash';
+    for (const s of texts) for (const [cat, re, only] of WORDS) if (!only && re.test(s)) return cat;
+    return p.cents > 0 ? 'income' : 'none';
+  },
+  // Old account numbers and IBANs of the same account get the same id.
+  accountId: (s) => (/^NL\w\d[A-Z]{4}\d{10}$/.test(s) ? s.slice(-10) : s).replace(/^0+(?=\d)/, ''),
+  // Joins files. Exports can overlap: a payment that is in two files counts once, two equal payments in one file count twice.
+  merge(files) {
+    const all = [], most = new Map();
+    let doubles = 0;
+    for (const f of files) {
+      const seen = new Map();
+      for (const p of f.payments) {
+        const key = [Calc.accountId(p.account), p.date, p.cents, ...(p.account ? [] : [p.name, p.text])].join('|');
+        seen.set(key, (seen.get(key) ?? 0) + 1);
+        if (seen.get(key) <= (most.get(key) ?? 0)) { doubles++; continue; }
+        all.push({ ...p });
+      }
+      for (const [k, n] of seen) most.set(k, Math.max(n, most.get(k) ?? 0));
+    }
+    for (const p of all) Object.assign(p, Calc.merchant(p));
+    all.sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : 0)).forEach((p, i) => { p.id = i; });
+    return { payments: all, doubles };
+  },
+  categorise(payments, rules = {}, single = {}) {
+    const own = new Set(payments.filter((p) => p.account).map((p) => Calc.accountId(p.account)));
+    for (const p of payments) p.cat = single[p.id] ?? Calc.category(p, rules, own);
+    return payments;
+  },
+  totals(payments) {
+    const cats = {};
+    let income = 0, spent = 0, own = 0;
+    for (const p of payments) {
+      cats[p.cat] = (cats[p.cat] ?? 0) + p.cents;
+      if (CATEGORIES[p.cat] === 'in') income += p.cents; else if (CATEGORIES[p.cat] === 'out') spent -= p.cents; else own -= p.cents;
+    }
+    return { income, spent, own, left: income - spent, cats };
+  },
+  months(payments) { // every month from the first to the last, also the empty ones
+    if (!payments.length) return [];
+    const by = Map.groupBy ? Map.groupBy(payments, (p) => p.date.slice(0, 7)) : payments.reduce((m, p) => m.set(p.date.slice(0, 7), [...(m.get(p.date.slice(0, 7)) ?? []), p]), new Map());
+    const keys = [...by.keys()].sort(), out = [];
+    for (let k = keys[0]; k <= keys.at(-1); k = Dates.addMonths(`${k}-01`, 1).slice(0, 7)) out.push({ month: k, ...Calc.totals(by.get(k) ?? []) });
+    return out;
+  },
+  span(payments) { // first day, last day and the number of months between them
+    const d = payments.map((p) => p.date).sort();
+    return { from: d[0], to: d.at(-1), months: (Dates.days(d.at(-1)) - Dates.days(d[0]) + 1) / 30.44 };
+  },
+
+  // ---------- regular payments ----------
+  PERIODS: [ // days between two payments; least = payments needed
+    { id: 'week', days: 7, lo: 6, hi: 8, least: 6, year: 52, same: true },
+    { id: 'weeks4', days: 28, lo: 26, hi: 30, least: 4, year: 13 },
+    { id: 'month', months: 1, days: 30, lo: 25, hi: 37, least: 3, year: 12 },
+    { id: 'quarter', months: 3, days: 91, lo: 82, hi: 101, least: 3, year: 4 },
+    { id: 'half', months: 6, days: 182, lo: 170, hi: 195, least: 3, year: 2 },
+    { id: 'year', months: 12, days: 365, lo: 350, hi: 381, least: 2, year: 1 },
+  ],
+  period(list, extra = 0) { // list: payments, oldest first
+    const gaps = list.slice(1).map((p, i) => Dates.days(p.date) - Dates.days(list[i].date));
+    const amounts = list.map((p) => -p.cents).sort((a, b) => a - b), mid = amounts[amounts.length >> 1];
+    const spread = Math.max(amounts.at(-1) / mid, mid / amounts[0]);
+    // At shops the amount has to stay about the same; an energy bill may vary more.
+    const loose = ['groceries', 'eating', 'shopping', 'people', 'none', 'leisure', 'travel'].includes(list[0].cat) ? 1.35 : 2.5;
+    return Calc.PERIODS.find((q) => {
+      if (list.length < q.least + extra || spread > (q.same ? 1.1 : q.id === 'year' ? 1.35 : loose)) return false;
+      const normal = gaps.filter((g) => g >= q.lo && g <= q.hi), skipped = gaps.filter((g) => g >= 2 * q.lo && g <= 2 * q.hi);
+      if (normal.length + skipped.length < gaps.length || skipped.length > gaps.length / 4) return false;
+      return q.id !== 'weeks4' || normal.reduce((a, b) => a + b, 0) / normal.length < 29; // monthly is 30.4 on average
+    }) ?? null;
+  },
+  regular(payments, ignored = []) {
+    if (!payments.length) return [];
+    const end = {}, groups = new Map(), out = [];
+    for (const p of payments) {
+      if (!end[p.account] || p.date > end[p.account]) end[p.account] = p.date;
+      if (p.cents >= 0 || p.cat === 'own' || p.cat === 'cash') continue;
+      if (!groups.has(p.key)) groups.set(p.key, []);
+      groups.get(p.key).push(p);
+    }
+    const add = (list, q) => {
+      const last = list.at(-1), first = list[0], amounts = list.map((p) => -p.cents), now = amounts.at(-1);
+      const kinds = new Set(amounts).size, varies = kinds > 2 && kinds > list.length / 2;
+      const recent = list.filter((p) => Dates.days(last.date) - Dates.days(p.date) < 365).map((p) => -p.cents);
+      const amount = varies ? Math.round(recent.reduce((a, b) => a + b, 0) / recent.length) : now;
+      const from = varies ? -1 : amounts.findLastIndex((a) => a !== now); // the last payment at the old price
+      const next = q.months ? Dates.addMonths(last.date, q.months) : Dates.addDays(last.date, q.days);
+      const id = `${last.key}|${q.id}|${out.filter((r) => r.key === last.key).length}`;
+      out.push({ id, key: last.key, label: last.label, cat: last.cat, period: q.id, count: list.length, amount, varies, year: amount * q.year, first: first.date, last: last.date, next,
+        change: from >= 0 ? { from: amounts[from], to: now, date: list[from + 1].date } : null,
+        active: Dates.days(end[last.account]) <= Dates.days(next) + Math.max(5, q.days * 0.3) });
+    };
+    for (const [key, list] of groups) {
+      if (ignored.includes(key)) continue;
+      list.sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
+      const whole = Calc.period(list);
+      if (whole) { add(list, whole); continue; }
+      // Several subscriptions at one company, or a subscription between other purchases: look per amount, and ask for one payment more.
+      const same = new Map();
+      for (const p of list) same.set(p.cents, [...(same.get(p.cents) ?? []), p]);
+      for (const l of same.values()) { const q = Calc.period(l, 1); if (q) add(l, q); }
+    }
+    return out.sort((a, b) => b.active - a.active || b.year - a.year);
+  },
+};
+Object.assign(globalThis, { Calc, CATEGORIES });
+</script>
+<script>
+'use strict';
+// Invented payments of an invented student, in the layout of an ING export. Never put real data here: it ends up in a public repository.
+// The account numbers have check digits 00, which no real IBAN has.
+globalThis.Example = (() => {
+  let seed = 27;
+  const rnd = () => (seed = (seed * 48271) % 2147483647) / 2147483647;
+  const list = [], put = (date, amount, name, type, text = '', other = '') => { if (date >= '2026-01-01' && date <= '2026-12-20') list.push({ date, c: Math.round(amount * 100), name, type, text, other }); };
+  const money = (c) => `${Math.floor(Math.abs(c) / 100)},${String(Math.abs(c) % 100).padStart(2, '0')}`;
+  for (let m = 1; m <= 12; m++) {
+    const d = (day) => `2026-${String(m).padStart(2, '0')}-${String(day).padStart(2, '0')}`, late = m % 3;
+    put(d(1), -485, 'Studentenhuisvesting De Linde', 'Incasso', 'Huur kamer 12', 'NL00INGB0000000101');
+    put(d(24), 520 + Math.round(rnd() * 260), 'Bakkerij Voorbeeld BV', 'Overschrijving', 'Salaris', 'NL00RABO0000000102');
+    put(d(23), 335.4, 'Dienst Uitvoering Onderwijs', 'Overschrijving', 'Studiefinanciering', 'NL00INGB0000000103');
+    put(d(20), 128, 'Belastingdienst', 'Overschrijving', 'Voorschot zorgtoeslag', 'NL00INGB0000000104');
+    put(d(27), -148.75, 'Zilveren Kruis', 'Incasso', 'Zorgpremie', 'NL00ABNA0000000105');
+    put(d(5 + late), m < 7 ? -11.99 : -13.99, 'Netflix International B.V.', 'Incasso', 'Abonnement', 'NL00ABNA0000000106');
+    put(d(12), -6.99, 'Spotify AB', 'Incasso', 'Premium Student', 'NL00ABNA0000000107');
+    if (m < 9) put(d(15), -24.99, 'Basic Fit Nederland B.V.', 'Incasso', 'Contributie', 'NL00INGB0000000108');
+    put(d(18), -12.5, 'Simyo', 'Incasso', 'Factuur mobiel', 'NL00INGB0000000109');
+    put(d(28), -(19 + Math.round(rnd() * 5200) / 100), 'NS GROEP IZ NS REIZIGERS', 'Incasso', 'NS Flex', 'NL00ABNA0000000110');
+    put(d(25), -100, 'Oranje spaarrekening', 'Online bankieren', 'Naar Oranje spaarrekening');
+    if (m % 3 === 1) put(d(3), -5.85, 'ING BANK N.V.', 'Diversen', 'Kosten OranjePakket');
+    for (let w = 0; w < 9; w++) put(d(1 + Math.floor(rnd() * 28)), -(4 + Math.round(rnd() * 3100) / 100), ['ALBERT HEIJN 1521 BREDA NLD', 'JUMBO BREDA CENTRUM BREDA NLD', 'LIDL 412 BREDA NLD'][Math.floor(rnd() * 3)], 'Betaalautomaat', 'Pasvolgnr: 001 Term: AB12C3');
+    for (let w = 0; w < 3; w++) put(d(2 + Math.floor(rnd() * 26)), -(3 + Math.round(rnd() * 1900) / 100), ['Thuisbezorgd.nl via Mollie', 'CCV*CAFE DE KROEG BREDA NLD', 'AVANS KANTINE BREDA NLD', 'Smullers Breda'][Math.floor(rnd() * 4)], 'Betaalautomaat');
+    put(d(4 + Math.floor(rnd() * 20)), -(8 + Math.round(rnd() * 5500) / 100), ['bol.com b.v.', 'ACTION 1032 BREDA NLD', 'HEMA EV108 BREDA NLD', 'Zalando Payments GmbH'][Math.floor(rnd() * 4)], 'iDEAL');
+    put(d(9), (rnd() > 0.5 ? 1 : -1) * (4 + Math.round(rnd() * 1500) / 100), 'AAB INZ TIKKIE', 'Online bankieren', 'Tikkie Pizza vrijdag');
+    if (m % 4 === 2) put(d(11), -(7 + Math.round(rnd() * 900) / 100), 'Fietshuis Zuid', 'Betaalautomaat');
+  }
+  put('2026-05-14', -14.5, 'Pathé Breda', 'iDEAL'); put('2026-07-19', -214.8, 'Booking.com', 'iDEAL', 'Hostel Berlijn'); put('2026-07-21', -60, 'Geldmaat Station Breda', 'Geldautomaat');
+  put('2026-09-02', -86.4, 'Studystore', 'iDEAL', 'Studieboeken'); put('2026-04-16', 23.99, 'Zalando Payments GmbH', 'Overschrijving', 'Terugbetaling retour'); put('2026-10-08', -31.2, 'Gemeente Breda', 'iDEAL', 'Paspoort');
+  list.sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
+  let balance = 84210;
+  const rows = list.map((p) => { balance += p.c; return [p.date.replaceAll('-', ''), p.name, 'NL00INGB0001234567', p.other, 'XX', p.c < 0 ? 'Af' : 'Bij', money(p.c), p.type, p.text, `${balance < 0 ? '-' : ''}${money(balance)}`, '']; }).reverse();
+  const head = ['Datum', 'Naam / Omschrijving', 'Rekening', 'Tegenrekening', 'Code', 'Af Bij', 'Bedrag (EUR)', 'Mutatiesoort', 'Mededelingen', 'Saldo na mutatie', 'Tag'];
+  return { name: 'voorbeeld-ing.csv', text: [head, ...rows].map((r) => r.map((c) => `"${c}"`).join(';')).join('\n') };
+})();
+</script>
+<script>
+'use strict';
+// Texts of the tool. Both languages need the same keys; test.js checks that.
+globalThis.TEXT = {
+  nl: {
+    app: 'Bankboekje', choose: 'Open bankbestanden', more: 'Nog een bestand', startTitle: 'Zie waar je geld heen gaat',
+    startText: 'Open een export van je bank. Je betalingen worden in categorieën verdeeld en abonnementen worden opgezocht.',
+    example: 'Bekijk een voorbeeld', privacy: 'Het bestand blijft op je eigen apparaat. De browser blokkeert internet zodra het open is.',
+    howTitle: 'Zo kom je aan het bestand', howList: ['Log in bij je bank op een computer en zoek naar downloaden of exporteren van af- en bijschrijvingen.', 'Kies een periode van een jaar of langer. Dan zijn ook jaarlijkse betalingen te vinden.', 'Kies CSV, TXT of CAMT.053 en sleep het bestand in dit venster. Meer bestanden tegelijk mag.'],
+    banksTitle: 'Welke banken', banksText: 'CAMT.053 is bij alle banken hetzelfde. CSV wordt herkend van ING, Rabobank, ABN AMRO (TXT of TAB), ASN en SNS, bunq, Knab en Revolut. Bij een ander bestand wijs je zelf de kolommen aan.',
+    period: 'Periode', all: 'Alles', last12: 'Laatste 12 maanden',
+    verdict: 'Je gaf {spent} uit en kreeg {income} binnen.', leftOver: 'Er bleef {left} over.', short: 'Je kwam {left} tekort.',
+    perMonth: 'Gemiddeld {spent} per maand uit.', toOwn: 'Naar sparen, beleggen of een eigen rekening: {own}.', fromOwn: 'Van sparen, beleggen of een eigen rekening: {own}.',
+    monthsTitle: 'Per maand', moneyIn: 'Binnen', moneyOut: 'Uit', left: 'Over', month: 'Maand', asTable: 'Bekijk als tabel', partMonth: 'niet de hele maand',
+    catsTitle: 'Uitgaven per categorie', catsNote: 'Klik op een categorie om de betalingen te zien.', catsMark: 'Het streepje is je gemiddelde per maand.', catsBack: 'In andere categorieën kwam meer terug dan er uitging, samen {back}. Dat is van je uitgaven afgetrokken.', noSpending: 'Geen uitgaven in deze periode.',
+    regularTitle: 'Vaste betalingen en abonnementen', regularSum: '{n} lopende betalingen kosten samen {year} per jaar, ongeveer {month} per maand.', regularNone: 'Geen vaste betalingen gevonden. Open een langere periode, minstens drie maanden.',
+    often: 'Hoe vaak', perYear: 'Per jaar', nextPay: 'Volgende', remove: 'Weghalen', removeWho: 'Haal {who} uit deze lijst', restore: 'Zet weggehaalde betalingen terug ({n})',
+    p_week: 'elke week', p_weeks4: 'elke 4 weken', p_month: 'elke maand', p_quarter: 'elk kwartaal', p_half: 'elk half jaar', p_year: 'elk jaar',
+    seen: '{n} keer betaald', varies: 'gemiddeld', stopped: 'Gestopt? Laatste op {date}', dearer: 'Sinds {date} duurder: eerst {from}', cheaper: 'Sinds {date} goedkoper: eerst {from}',
+    listTitle: '{n} betalingen', listOne: '1 betaling', search: 'Zoek op naam, tekst of bedrag', category: 'Categorie', allCats: 'Alle categorieën', date: 'Datum', who: 'Naam', amount: 'Bedrag', catFor: 'Categorie van {who}', moreRows: 'Toon meer ({n})', noRows: 'Geen betalingen gevonden.',
+    changed: '{who} staat nu bij {cat} ({n} betalingen).', changedOne: 'Alleen deze betaling aan {who} staat nu bij {cat}.', onlyThis: 'Alleen deze betaling', undo: 'Ongedaan maken',
+    save: 'Opslaan als CSV', outFile: 'betalingen.csv', text: 'Omschrijving', account: 'Rekening',
+    file: '{name}: {bank}{n} betalingen, {from} tot en met {to}.', balanceOk: 'Het saldo klopt na elke betaling.', balanceBad: 'Het saldo klopt op {n} plek(ken) niet: er ontbreken misschien betalingen.', balanceNone: 'Het saldo kon niet worden gecontroleerd.',
+    skippedUnread: '{n} regel(s) niet gelezen.', skippedCurrency: '{n} betaling(en) in een andere munt overgeslagen.', skippedPending: '{n} betaling(en) die niet zijn doorgegaan of nog openstaan overgeslagen.', doubles: '{n} betalingen stonden in meer dan één bestand en tellen één keer mee.',
+    bad: '{name} is geen bankexport die dit programma kan lezen. Probeer CSV of CAMT.053.',
+    mapTitle: 'Wijs de kolommen aan in {name}', mapText: 'Dit bestand is niet herkend. Kies boven elke kolom wat erin staat. Datum en bedrag zijn nodig.', mapUse: 'Gebruik deze kolommen', mapSkip: 'Sla dit bestand over', mapColumn: 'Kolom {n}', mapNeed: 'Kies precies één kolom voor de datum en één voor het bedrag.', mapFail: 'Met deze kolommen is geen enkele betaling te lezen. Controleer datum en bedrag.',
+    r_none: 'Niet gebruiken', r_date: 'Datum', r_amount: 'Bedrag', r_sign: 'Af of bij', r_name: 'Naam', r_other: 'Tegenrekening', r_account: 'Eigen rekening', r_text: 'Omschrijving', r_type: 'Soort betaling', r_balance: 'Saldo erna', r_currency: 'Munt',
+    rulesTitle: 'Je eigen keuzes', keep: 'Onthoud welke categorie ik kies en wat ik uit de lijst haal', rulesInfo: 'In deze browser staan nu {n} keuzes, met de naam van de winkel of persoon. Betalingen worden nooit bewaard. Zet het vinkje uit om alles te wissen.',
+    c_groceries: 'Boodschappen', c_eating: 'Eten en drinken buiten de deur', c_shopping: 'Winkelen', c_transport: 'Vervoer', c_home: 'Wonen en energie', c_telecom: 'Internet en telefoon', c_media: 'Streaming, apps en media', c_health: 'Gezondheid', c_insurance: 'Verzekeringen', c_sport: 'Sport', c_leisure: 'Uitgaan en cultuur', c_travel: 'Reizen', c_education: 'Studie', c_tax: 'Belasting en gemeente', c_people: 'Tikkies en betaalverzoeken', c_cash: 'Contant geld', c_bank: 'Bankkosten', c_none: 'Nog niet ingedeeld',
+    c_salary: 'Loon', c_benefits: 'Toeslagen, DUO, uitkering', c_income: 'Andere inkomsten', c_own: 'Sparen, beleggen en eigen rekeningen',
+    limits: ['De categorie is een schatting op basis van namen en woorden. Kies een andere categorie in de lijst met betalingen als hij niet klopt.', 'Geld naar sparen, beleggen of een eigen rekening telt niet als uitgave. Geld terug van een winkel gaat van de uitgaven af.', 'Een vaste betaling wordt gevonden bij minstens 3 betalingen met steeds dezelfde tussentijd, of 2 bij een jaarlijkse betaling. Een nieuw abonnement staat er dus nog niet bij.', 'Abonnementen via PayPal of een creditcard zijn alleen te vinden als de naam in de omschrijving staat.', 'Alleen betalingen in euro tellen mee.', 'Het lezen is getest met verzonnen bestanden, niet met echte exports van elke bank. Let daarom op de controle van het saldo boven de grafiek.'],
+  },
+  en: {
+    app: 'Bank booklet', choose: 'Open bank files', more: 'Add a file', startTitle: 'See where your money goes',
+    startText: 'Open an export from your bank. Your payments are sorted into categories and subscriptions are found.',
+    example: 'See an example', privacy: 'The file stays on your own device. The browser blocks internet as soon as it is open.',
+    howTitle: 'How to get the file', howList: ['Log in to your bank on a computer and look for downloading or exporting transactions.', 'Choose a period of a year or longer. Yearly payments can then be found too.', 'Choose CSV, TXT or CAMT.053 and drag the file into this window. Several files at once is fine.'],
+    banksTitle: 'Which banks', banksText: 'CAMT.053 is the same at every bank. CSV is recognised from ING, Rabobank, ABN AMRO (TXT or TAB), ASN and SNS, bunq, Knab and Revolut. For any other file you point out the columns yourself.',
+    period: 'Period', all: 'Everything', last12: 'Last 12 months',
+    verdict: 'You spent {spent} and received {income}.', leftOver: 'You had {left} left over.', short: 'You were {left} short.',
+    perMonth: 'On average {spent} spent per month.', toOwn: 'To savings, investments or an account of your own: {own}.', fromOwn: 'From savings, investments or an account of your own: {own}.',
+    monthsTitle: 'Per month', moneyIn: 'In', moneyOut: 'Out', left: 'Left', month: 'Month', asTable: 'View as table', partMonth: 'not the whole month',
+    catsTitle: 'Spending per category', catsNote: 'Click a category to see the payments.', catsMark: 'The small line is your monthly average.', catsBack: 'In other categories more came back than went out, {back} together. That is taken off your spending.', noSpending: 'No spending in this period.',
+    regularTitle: 'Regular payments and subscriptions', regularSum: '{n} running payments cost {year} a year together, about {month} a month.', regularNone: 'No regular payments found. Open a longer period, at least three months.',
+    often: 'How often', perYear: 'Per year', nextPay: 'Next', remove: 'Remove', removeWho: 'Remove {who} from this list', restore: 'Put removed payments back ({n})',
+    p_week: 'every week', p_weeks4: 'every 4 weeks', p_month: 'every month', p_quarter: 'every quarter', p_half: 'every half year', p_year: 'every year',
+    seen: 'paid {n} times', varies: 'on average', stopped: 'Stopped? Last on {date}', dearer: 'More expensive since {date}: was {from}', cheaper: 'Cheaper since {date}: was {from}',
+    listTitle: '{n} payments', listOne: '1 payment', search: 'Search name, text or amount', category: 'Category', allCats: 'All categories', date: 'Date', who: 'Name', amount: 'Amount', catFor: 'Category of {who}', moreRows: 'Show more ({n})', noRows: 'No payments found.',
+    changed: '{who} is now under {cat} ({n} payments).', changedOne: 'Only this payment to {who} is now under {cat}.', onlyThis: 'Only this payment', undo: 'Undo',
+    save: 'Save as CSV', outFile: 'payments.csv', text: 'Description', account: 'Account',
+    file: '{name}: {bank}{n} payments, {from} to {to}.', balanceOk: 'The balance adds up after every payment.', balanceBad: 'The balance does not add up in {n} place(s): payments may be missing.', balanceNone: 'The balance could not be checked.',
+    skippedUnread: '{n} line(s) not read.', skippedCurrency: '{n} payment(s) in another currency left out.', skippedPending: '{n} payment(s) that failed or are still open left out.', doubles: '{n} payments were in more than one file and count once.',
+    bad: '{name} is not a bank export this program can read. Try CSV or CAMT.053.',
+    mapTitle: 'Point out the columns in {name}', mapText: 'This file was not recognised. Choose above each column what it holds. Date and amount are required.', mapUse: 'Use these columns', mapSkip: 'Skip this file', mapColumn: 'Column {n}', mapNeed: 'Choose exactly one column for the date and one for the amount.', mapFail: 'Not a single payment can be read with these columns. Check date and amount.',
+    r_none: 'Do not use', r_date: 'Date', r_amount: 'Amount', r_sign: 'In or out', r_name: 'Name', r_other: 'Other account', r_account: 'Own account', r_text: 'Description', r_type: 'Kind of payment', r_balance: 'Balance after', r_currency: 'Currency',
+    rulesTitle: 'Your own choices', keep: 'Remember which category I choose and what I remove from the list', rulesInfo: 'This browser now holds {n} choices, with the name of the shop or person. Payments are never stored. Clear the box to erase everything.',
+    c_groceries: 'Groceries', c_eating: 'Eating and drinking out', c_shopping: 'Shopping', c_transport: 'Transport', c_home: 'Housing and energy', c_telecom: 'Internet and phone', c_media: 'Streaming, apps and media', c_health: 'Health', c_insurance: 'Insurance', c_sport: 'Sport', c_leisure: 'Going out and culture', c_travel: 'Travel', c_education: 'Study', c_tax: 'Tax and municipality', c_people: 'Tikkies and payment requests', c_cash: 'Cash', c_bank: 'Bank costs', c_none: 'Not sorted yet',
+    c_salary: 'Wages', c_benefits: 'Allowances, DUO, benefits', c_income: 'Other income', c_own: 'Savings, investments and own accounts',
+    limits: ['The category is an estimate based on names and words. Choose another category in the list of payments if it is wrong.', 'Money to savings, investments or an account of your own does not count as spending. Money back from a shop is taken off the spending.', 'A regular payment is found after at least 3 payments with the same time in between, or 2 for a yearly payment. A new subscription is therefore not listed yet.', 'Subscriptions paid through PayPal or a credit card can only be found if the name is in the description.', 'Only payments in euros count.', 'Reading was tested with invented files, not with real exports from every bank. So look at the balance check above the chart.'],
+  },
+};
+</script>
+<script>
+'use strict';
+// The screen. kit.js supplies $, el, t, num, download, readText, onFiles, seal, recall and remember.
+const PAGE = 100;
+const state = { files: [], payments: [], doubles: 0, rules: {}, ignored: [], single: {}, period: 'all', cat: '', find: '', rows: PAGE, queue: [], ask: null, message: null, changed: null };
+if (recall('keep', true)) { state.rules = recall('rules', {}); state.ignored = recall('ignored', []); }
+
+const locale = () => (lang === 'nl' ? 'nl-NL' : 'en-GB');
+const euro = (c, digits = 2) => (c < 0 ? '\u2212' : '') + (Math.abs(c) / 100).toLocaleString(locale(), { style: 'currency', currency: 'EUR', minimumFractionDigits: digits, maximumFractionDigits: digits });
+const day = (iso) => new Date(iso).toLocaleDateString(locale(), { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
+const monthName = (m, style = 'long') => new Date(`${m}-01`).toLocaleDateString(locale(), { month: style, year: style === 'long' ? 'numeric' : undefined, timeZone: 'UTC' });
+const catName = (c) => t(`c_${c}`);
+const store = () => { if (recall('keep', true)) { remember('rules', state.rules); remember('ignored', state.ignored); } };
+
+function inPeriod() {
+  const p = state.period, all = state.payments;
+  if (p === 'all') return all;
+  if (p === 'last12') { const from = Dates.addMonths(all[0].date, -12); return all.filter((x) => x.date > from); }
+  return all.filter((x) => x.date.startsWith(p));
+}
+function update() { Calc.categorise(state.payments, state.rules, state.single); render(); }
+
+// ---------- opening files ----------
+function take(name, res) {
+  state.files.push({ name, ...res });
+  Object.assign(state, Calc.merge(state.files));
+  state.single = {};
+  state.changed = null;
+}
+async function open(files) {
+  if (state.files.some((f) => f.example)) state.files = [];
+  state.message = null;
+  for (const file of files) {
+    try {
+      if (/\.zip$/i.test(file.name)) {
+        const parts = await Read.unzip(await file.arrayBuffer());
+        if (!parts.length) throw new Error('empty');
+        for (const p of parts) state.queue.push({ name: p.name.split('/').pop(), text: await readText(new Blob([p.bytes])) });
+      } else state.queue.push({ name: file.name, text: await readText(file) });
+    } catch { state.message = ['bad', { name: file.name }]; }
+  }
+  next();
+}
+function next() { // reads the queue, and stops at a file for which a person has to point out the columns
+  state.ask = null;
+  while (state.queue.length && !state.ask) {
+    const { name, text } = state.queue.shift(), res = Read.file(text);
+    if (res?.ask) state.ask = { name, rows: res.ask, roles: guess(res.ask) };
+    else if (res) take(name, res);
+    else state.message = ['bad', { name }];
+  }
+  update();
+}
+const ROLES = ['none', 'date', 'amount', 'sign', 'name', 'other', 'account', 'text', 'type', 'balance', 'currency'];
+function guess(rows) {
+  const map = Read.mapHeader(rows[0]), width = Math.max(...rows.slice(0, 20).map((r) => r.length));
+  return Array.from({ length: width }, (_, i) => ROLES.find((r) => map[r] === i || (r === 'text' && map.text?.includes(i))) ?? 'none');
+}
+function renderMap() {
+  $('map').hidden = !state.ask;
+  if (!state.ask) return;
+  const { name, rows, roles } = state.ask;
+  $('mapTitle').textContent = t('mapTitle', { name });
+  $('mapRoles').replaceChildren(...roles.map((role, i) => {
+    const s = el('select', { ariaLabel: t('mapColumn', { n: i + 1 }) }, ...ROLES.map((r) => el('option', { value: r }, t(`r_${r}`))));
+    s.value = role;
+    s.onchange = () => { roles[i] = s.value; };
+    return el('th', {}, s);
+  }));
+  $('mapRows').replaceChildren(...rows.slice(0, 6).map((r) => el('tr', {}, ...roles.map((_, i) => el('td', {}, r[i] ?? '')))));
+}
+$('mapUse').onclick = () => {
+  const { name, rows, roles } = state.ask, map = {};
+  if (['date', 'amount'].some((r) => roles.filter((x) => x === r).length !== 1)) { state.message = ['mapNeed']; return render(); }
+  roles.forEach((r, i) => { if (r === 'text') (map.text ??= []).push(i); else if (r !== 'none') map[r] ??= i; });
+  const res = Read.rows(Dates.parse(rows[0][map.date]) ? rows : rows.slice(1), map); // without the line with column names
+  if (!res.payments.length) { state.message = ['mapFail']; return render(); }
+  state.message = null;
+  take(name, { bank: '', ...res, balance: Read.checkBalance(res.payments) });
+  next();
+};
+$('mapSkip').onclick = () => { state.message = null; next(); };
+
+// ---------- the parts of the page ----------
+// The lines of a banknote. Their height follows the spending per month.
+function renderLines(months) {
+  const v = months.length > 1 ? months.map((m) => Math.max(0, m.spent)) : [4, 6, 5, 8, 6, 9, 7, 5, 8, 6], top = Math.max(...v, 1);
+  const paths = [];
+  for (let k = 0; k < 26; k++) {
+    let d = '';
+    for (let i = 0; i <= 150; i++) {
+      const x = i / 150, at = x * (v.length - 1), a = Math.floor(at), f = (1 - Math.cos((at - a) * Math.PI)) / 2;
+      const h = 25 + 95 * ((v[a] * (1 - f) + (v[a + 1] ?? v[a]) * f) / top);
+      d += `${i ? 'L' : 'M'}${(x * 900).toFixed(0)} ${(130 + h * Math.sin(x * 11 + k * 0.121) * Math.cos(k * 0.121 - x * 3)).toFixed(1)}`;
+    }
+    paths.push(`<path d="${d}"/>`);
+  }
+  $('lines').innerHTML = paths.join('');
+}
+function renderPeriod(months) {
+  const years = [...new Set(months.map((m) => m.month.slice(0, 4)))].reverse(), option = (v, s) => el('option', { value: v }, s);
+  $('period').replaceChildren(option('all', t('all')), ...(months.length > 12 ? [option('last12', t('last12'))] : []), ...(years.length > 1 ? years.map((y) => option(y, y)) : []), ...months.map((m) => option(m.month, monthName(m.month))).reverse());
+  $('period').value = state.period;
+}
+function renderSum(list, sum) {
+  $('verdict').textContent = `${t('verdict', { spent: euro(sum.spent), income: euro(sum.income) })} ${t(sum.left >= 0 ? 'leftOver' : 'short', { left: euro(Math.abs(sum.left)) })}`;
+  const { months } = list.length ? Calc.span(list) : { months: 0 };
+  $('verdict2').textContent = [months > 1.5 && t('perMonth', { spent: euro(sum.spent / months) }), sum.own && t(sum.own > 0 ? 'toOwn' : 'fromOwn', { own: euro(Math.abs(sum.own)) })].filter(Boolean).join(' ');
+}
+function renderFiles() {
+  const lines = state.files.map((f) => {
+    const dates = f.payments.map((p) => p.date).sort(), s = f.skipped;
+    return el('li', {}, t('file', { name: f.name, bank: f.bank ? `${f.bank}, ` : '', n: num(f.payments.length), from: day(dates[0]), to: day(dates.at(-1)) }), ' ',
+      el('span', { className: f.balance?.ok ? 'good' : f.balance ? 'warn' : 'dim' }, f.balance ? t(f.balance.ok ? 'balanceOk' : 'balanceBad', { n: f.balance.wrong }) : t('balanceNone')),
+      ...[['skippedUnread', s.unread], ['skippedCurrency', s.currency], ['skippedPending', s.pending]].filter((x) => x[1]).map(([k, n]) => el('span', { className: 'warn' }, ' ', t(k, { n }))));
+  });
+  if (state.doubles) lines.push(el('li', {}, t('doubles', { n: num(state.doubles) })));
+  $('opened').replaceChildren(...lines);
+}
+const nice = (v) => { const p = 10 ** Math.floor(Math.log10(v)); return [1, 1.5, 2, 3, 4, 5, 6, 8, 10].find((k) => k * p >= v) * p; };
+function renderMonths(months) {
+  const top = nice(Math.max(...months.map((m) => Math.max(m.income, m.spent)), 100)), { from, to } = Calc.span(state.payments);
+  const part = (m) => (m === from.slice(0, 7) && from.slice(8) > '03') || (m === to.slice(0, 7) && to < Dates.addDays(Dates.addMonths(`${m}-01`, 1), -3));
+  $('axis').replaceChildren(...[1, 0.5, 0].map((f) => el('span', {}, euro(top * f, 0))));
+  $('bars').replaceChildren(...months.map((m, i) => {
+    const bar = (cls, v) => { const b = el('i', { className: cls }); b.style.height = `${Math.max(0, v / top) * 100}%`; return b; };
+    const label = `${monthName(m.month)}${part(m.month) ? ` (${t('partMonth')})` : ''}\n${t('moneyIn')} ${euro(m.income)}\n${t('moneyOut')} ${euro(m.spent)}\n${t('left')} ${euro(m.left)}`;
+    const b = el('button', { type: 'button', ariaLabel: label.replaceAll('\n', ', '), ariaPressed: String(state.period === m.month) }, el('span', { className: 'pair' }, bar('in', m.income), bar('out', m.spent)),
+      el('span', { className: 'name' }, monthName(m.month, 'short'), el('small', {}, i === 0 || m.month.endsWith('-01') ? m.month.slice(0, 4) : '')));
+    b.dataset.tip = label;
+    b.onclick = () => { state.period = state.period === m.month ? 'all' : m.month; state.rows = PAGE; render(); [...$('bars').children][i].focus(); };
+    return b;
+  }));
+  $('monthRows').replaceChildren(...months.map((m) => el('tr', {}, el('th', { scope: 'row' }, monthName(m.month), part(m.month) ? ` (${t('partMonth')})` : ''), ...[m.income, m.spent, m.left].map((v) => el('td', { className: 'n' }, euro(v))))));
+}
+function renderCats(sum) {
+  const list = Object.entries(sum.cats).filter(([c, v]) => CATEGORIES[c] === 'out' && v < 0).map(([c, v]) => [c, -v]).sort((a, b) => b[1] - a[1]);
+  const one = /^\d{4}-\d\d$/.test(state.period), span = Calc.span(state.payments), all = Calc.totals(state.payments).cats;
+  const mean = (c) => (one && span.months >= 2 ? Math.max(0, -(all[c] ?? 0) / span.months) : 0);
+  const back = Object.entries(sum.cats).filter(([c, v]) => CATEGORIES[c] === 'out' && v > 0).reduce((a, [, v]) => a + v, 0);
+  const top = Math.max(...list.map(([c, v]) => Math.max(v, mean(c))), 1), total = list.reduce((a, [, v]) => a + v, 0);
+  $('cTitle').textContent = t('catsTitle');
+  $('cNote').textContent = list.length ? [t('catsNote'), one && span.months >= 2 && t('catsMark'), back && t('catsBack', { back: euro(back) })].filter(Boolean).join(' ') : t('noSpending');
+  $('cats').replaceChildren(...list.map(([c, v]) => {
+    const fill = el('i', { className: 'fill' }), track = el('span', { className: 'track' }, fill);
+    fill.style.width = `${(v / top) * 100}%`;
+    if (mean(c)) { const mark = el('i', { className: 'mean' }); mark.style.left = `${(mean(c) / top) * 100}%`; track.append(mark); }
+    const b = el('button', { type: 'button', ariaPressed: String(state.cat === c) }, el('span', { className: 'cat' }, catName(c)), track, el('span', { className: 'n' }, euro(v)), el('span', { className: 'n dim' }, v / total < 0.01 ? '<1%' : `${num((v / total) * 100, 0)}%`));
+    b.onclick = () => { state.cat = state.cat === c ? '' : c; state.find = ''; $('search').value = ''; state.rows = PAGE; render(); if (state.cat) $('list').scrollIntoView(); };
+    return el('li', {}, b);
+  }));
+}
+const narrow = (k) => el('small', { className: 'narrow' }, t(k)); // the column name, on a phone
+function renderRegular() {
+  const all = Calc.regular(state.payments, state.ignored), live = all.filter((r) => r.active), year = live.reduce((a, r) => a + r.year, 0);
+  $('rSum').textContent = all.length ? t('regularSum', { n: live.length, year: euro(year), month: euro(year / 12) }) : t('regularNone');
+  $('rTable').hidden = !all.length;
+  $('regular').replaceChildren(...all.map((r) => {
+    const x = el('button', { type: 'button', ariaLabel: t('removeWho', { who: r.label }) }, t('remove'));
+    x.onclick = () => { state.ignored.push(r.key); store(); render(); $('restore').focus(); };
+    const note = r.change && el('small', { className: r.change.to > r.change.from ? 'warn' : 'good' }, t(r.change.to > r.change.from ? 'dearer' : 'cheaper', { date: day(r.change.date), from: euro(r.change.from) }));
+    return el('tr', { className: r.active ? '' : 'off' }, el('th', { scope: 'row' }, r.label, el('small', {}, catName(r.cat))),
+      el('td', {}, t(`p_${r.period}`), el('small', {}, t('seen', { n: r.count }))), el('td', { className: 'n' }, euro(r.amount), ...(r.varies ? [el('small', {}, t('varies'))] : []), ...(note ? [note] : [])),
+      el('td', { className: 'n' }, r.active ? euro(r.year) : '', ...(r.active ? [narrow('perYear')] : [])), el('td', {}, ...(r.active ? [narrow('nextPay')] : []), r.active ? day(r.next) : t('stopped', { date: day(r.last) })), el('td', {}, x));
+  }));
+  $('restore').hidden = !state.ignored.length;
+  $('restore').textContent = t('restore', { n: state.ignored.length });
+}
+const chosen = () => {
+  const find = state.find.trim().toLowerCase();
+  return inPeriod().filter((p) => (!state.cat || p.cat === state.cat) && (!find || `${p.name} ${p.text} ${p.label} ${euro(p.cents)} ${(p.cents / 100).toFixed(2)}`.toLowerCase().includes(find)));
+};
+function catSelect(p) {
+  const s = el('select', { ariaLabel: t('catFor', { who: p.label }) }, ...Object.keys(CATEGORIES).map((c) => el('option', { value: c }, catName(c))));
+  s.value = p.cat;
+  s.onchange = () => {
+    const c = s.value;
+    state.changed = { p, cat: c, before: p.cat, had: state.rules[Calc.ruleKey(p)], one: false };
+    delete state.single[p.id];
+    state.rules[Calc.ruleKey(p)] = c;
+    store();
+    update();
+  };
+  return s;
+}
+function renderList() {
+  const list = chosen();
+  $('lTitle').textContent = list.length === 1 ? t('listOne') : t('listTitle', { n: num(list.length) });
+  $('catFilter').replaceChildren(el('option', { value: '' }, t('allCats')), ...Object.keys(CATEGORIES).map((c) => el('option', { value: c }, catName(c))));
+  $('catFilter').value = state.cat;
+  $('rows').replaceChildren(...list.slice(0, state.rows).map((p) => el('tr', {}, el('td', { className: 'date' }, day(p.date)), el('td', {}, p.name || '?', ...(p.text && p.text !== p.name ? [el('small', {}, p.text)] : [])),
+    el('td', {}, catSelect(p)), el('td', { className: `n${p.cents > 0 ? ' plus' : ''}` }, (p.cents > 0 ? '+' : '') + euro(p.cents)))));
+  if (!list.length) $('rows').append(el('tr', {}, el('td', { colSpan: 4 }, t('noRows'))));
+  $('moreRows').hidden = list.length <= state.rows;
+  $('moreRows').textContent = t('moreRows', { n: num(list.length - state.rows) });
+  const ch = state.changed;
+  $('changed').replaceChildren();
+  if (!ch) return;
+  const undoRule = () => { if (ch.had) state.rules[Calc.ruleKey(ch.p)] = ch.had; else delete state.rules[Calc.ruleKey(ch.p)]; store(); };
+  const only = el('button', { type: 'button' }, t('onlyThis')), undo = el('button', { type: 'button' }, t('undo'));
+  only.onclick = () => { undoRule(); state.single[ch.p.id] = ch.cat; ch.one = true; update(); };
+  undo.onclick = () => { if (ch.one) delete state.single[ch.p.id]; else undoRule(); state.changed = null; update(); };
+  const n = state.payments.filter((p) => Calc.ruleKey(p) === Calc.ruleKey(ch.p)).length;
+  $('changed').append(el('p', {}, t(ch.one ? 'changedOne' : 'changed', { who: ch.p.label, cat: catName(ch.cat), n: num(n) })), ...(n > 1 && !ch.one ? [only] : []), undo);
+}
+function render() { // also called by kit.js at the start and after a change of language
+  const full = state.payments.length > 0;
+  $('start').hidden = full;
+  $('how').hidden = full || !!state.ask;
+  $('sum').hidden = $('work').hidden = $('more').hidden = !full;
+  $('clear').disabled = !full && !state.ask;
+  $('status').textContent = state.message ? t(...state.message) : '';
+  $('howList').replaceChildren(...TEXT[lang].howList.map((x) => el('li', {}, x)));
+  $('keep').checked = recall('keep', true);
+  $('rulesInfo').textContent = t('rulesInfo', { n: Object.keys(recall('rules', {})).length + recall('ignored', []).length });
+  document.body.classList.toggle('full', full);
+  renderMap();
+  const months = Calc.months(state.payments);
+  renderLines(months);
+  if (!full) return;
+  const list = inPeriod(), sum = Calc.totals(list);
+  renderPeriod(months); renderSum(list, sum); renderFiles(); renderMonths(months); renderCats(sum); renderRegular(); renderList();
+}
+
+// ---------- controls ----------
+$('example').onclick = () => { take(Example.name, { ...Read.file(Example.text), example: true }); update(); scrollTo(0, 0); };
+$('more').onclick = () => $('files').click();
+$('period').onchange = () => { state.period = $('period').value; state.rows = PAGE; render(); };
+$('search').oninput = () => { state.find = $('search').value; state.rows = PAGE; renderList(); };
+$('catFilter').onchange = () => { state.cat = $('catFilter').value; state.rows = PAGE; render(); };
+$('moreRows').onclick = () => { state.rows += PAGE; renderList(); };
+$('restore').onclick = () => { state.ignored = []; store(); render(); };
+$('keep').onchange = () => { const on = $('keep').checked; remember('keep', on); if (on) store(); else { remember('rules', {}); remember('ignored', []); } render(); };
+$('save').onclick = () => download(t('outFile'), Kit.toCsv([['date', 'who', 'text', 'category', 'amount', 'account'].map((k) => t(k)), ...chosen().map((p) => [p.date, p.name, p.text, catName(p.cat), p.cents / 100, p.account])], lang));
+const tip = $('tip');
+const showTip = (e) => {
+  const b = e.target.closest?.('[data-tip]');
+  tip.hidden = !b;
+  if (!b) return;
+  tip.textContent = b.dataset.tip;
+  const r = b.getBoundingClientRect();
+  tip.style.left = `${Math.max(8, Math.min(innerWidth - tip.offsetWidth - 8, r.left + r.width / 2 - tip.offsetWidth / 2))}px`;
+  tip.style.top = `${Math.max(8, r.top - tip.offsetHeight - 6)}px`;
+};
+for (const ev of ['mouseover', 'focusin']) document.addEventListener(ev, showTip);
+addEventListener('scroll', () => { tip.hidden = true; }, true);
+onFiles(open);
+start();
+</script>
+</body>
+</html>
